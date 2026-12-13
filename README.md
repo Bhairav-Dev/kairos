@@ -2,8 +2,9 @@
 
 A local agent harness for running open-weight models on consumer hardware.
 
-Kairos is an early project. It is not finished, and this repository currently
-holds only the project foundation: license, notice, and this readme.
+Kairos is an early project. It is not finished. So far it holds the build recipe
+for the Strata engine that runs Qwen4-35B-A3B on a 6 GB GPU: see
+[docs/BUILD.md](docs/BUILD.md) and [scripts/build-engine.ps1](scripts/build-engine.ps1).
 
 ## Credits
 
