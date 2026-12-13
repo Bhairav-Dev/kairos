@@ -1,0 +1,20 @@
+# Model files and large binaries: never commit
+*.gguf
+*.safetensors
+*.bin
+*.onnx
+models/
+
+# Local runtime and logs
+logs/
+*.log
+__pycache__/
+.venv/
+venv/
+
+# Secrets and local settings
+.env
+.env.*
+*.key
+*.pem
+secrets/
