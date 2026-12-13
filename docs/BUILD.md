@@ -35,6 +35,8 @@ winget install --id Kitware.CMake --exact
 The script clones Strata at the pinned commit and builds `strata.exe` with `-DSTRATA_GEOMETRY=q4_lite`.
 On the tested laptop the configure step took about 70 s and the build about 15 minutes.
 
+Add `-WithVision` to also build the picture reader, `strata-vision.exe` (from `terminal/tools/vision`, a few minutes).
+
 ## Things that went wrong, and the fix
 
 | Symptom | Cause | Fix |
@@ -57,4 +59,31 @@ Settings: context 32K (not the usual 128K), int8 KV cache, `--spec 2`, vision of
 
 Model load took about 2 minutes. While serving: about 4.7 of 6 GB VRAM in use and about 9 GB RAM left free.
 
-Not tested yet: vision, the full 128K context, and use through the Strata desktop app.
+## Second test: vision and the full context (2026-12-13)
+
+Same engine, now with the picture reader built from the same source (`terminal/tools/vision`, run on the CPU as the
+Strata desktop app does on cards under 24 GB) and the full 131,072-token context.
+
+**Vision.** [`tests/make-test-image.ps1`](../tests/make-test-image.ps1) draws a red circle (left), a blue 150×120
+rectangle (right) and the text "KAIROS 42". The model was asked to describe it without being told what it shows.
+
+| Result | Detail |
+|---|---|
+| Correct | Red circle upper left, blue shape upper right, text read exactly as "KAIROS 42", white background |
+| Wrong | Called the 150×120 rectangle a square |
+| Speed | 16.7 s total; 235 prompt tokens at 48.9 tok/s, 284 generated at 32.1 tok/s |
+
+**Long context.** [`tests/long-context-test.ps1`](../tests/long-context-test.ps1) builds a shipping log of 1,400
+lines with one hidden line ("the secret code for the Kairos vault is 7381-ALPHA") at 60% depth, then asks for
+the code and the entry number.
+
+| Result | Detail |
+|---|---|
+| Answer | "The code is 7381-ALPHA, found in log entry 840b." Both correct |
+| Prompt | 40,062 tokens read in 8.1 minutes (82 tok/s) |
+| Reply | 103 tokens at 28.9 tok/s |
+
+The whole 128K context was allocated and the engine started with it, but the longest prompt actually tested is
+40K tokens. At about 82 tok/s, a prompt filling the full 128K would take roughly 25 minutes to read.
+
+Not tested yet: a prompt near the full 128K, and use through the Strata desktop app.

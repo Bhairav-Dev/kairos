@@ -19,7 +19,8 @@ param(
   [string]$CudaRoot  = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.2",
   [string]$CudaArch  = "75",          # 75 = GTX 16xx / RTX 20xx. Use nvidia-smi --query-gpu=compute_cap to check yours.
   [string]$BuildDir  = "build-q4shape",
-  [int]$Jobs         = 8
+  [int]$Jobs         = 8,
+  [switch]$WithVision                 # also build strata-vision.exe, the picture reader (terminal/tools/vision)
 )
 $ErrorActionPreference = "Stop"
 
@@ -62,3 +63,15 @@ $env:PATH = (Join-Path $CudaRoot "bin\x64") + ";" + $env:PATH
 $geometry = (& $exe --geometry 2>&1 | Out-String).Trim()
 if ($geometry -ne "q4_lite") { throw "strata.exe --geometry said '$geometry', expected q4_lite" }
 Write-Host "Built $exe (geometry $geometry)"
+
+# 5. Optional: the picture reader, built for the same card
+if ($WithVision) {
+  $vdir = Join-Path $SourceDir "build-vision"
+  & $cmake -S (Join-Path $SourceDir "terminal\tools\vision") -B $vdir `
+    -G "Visual Studio 17 2022" -A x64 -T "cuda=$cudaFwd" `
+    -DSTRATA_VISION_CUDA=ON -DSTRATA_PORTABLE=ON "-DCMAKE_CUDA_ARCHITECTURES=$CudaArch-real;$CudaArch-virtual" -DCUDAToolkit_ROOT="$cudaFwd"
+  if ($LASTEXITCODE) { throw "Vision configure failed" }
+  & $cmake --build $vdir --config Release --target strata-vision --parallel 4
+  if ($LASTEXITCODE) { throw "Vision build failed" }
+  Write-Host "Built $(Join-Path $vdir 'bin\Release\strata-vision.exe')"
+}
