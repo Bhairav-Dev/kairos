@@ -37,6 +37,10 @@ On the tested laptop the configure step took about 70 s and the build about 15 m
 
 Add `-WithVision` to also build the picture reader, `strata-vision.exe` (from `terminal/tools/vision`, a few minutes).
 
+Checked end to end on 2026-12-13: from a fresh clone of the `staging` branch and an empty source folder,
+`scripts\build-engine.ps1 -WithVision` cloned Strata at the pinned commit and built both `strata.exe`
+(geometry q4_lite) and `strata-vision.exe` without manual steps.
+
 ## Things that went wrong, and the fix
 
 | Symptom | Cause | Fix |
