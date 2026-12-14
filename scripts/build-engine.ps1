@@ -49,8 +49,10 @@ Write-Host "Source: $SourceDir at $Commit"
 $cudaFwd = $CudaRoot.Replace("\", "/")
 & $cmake -S (Join-Path $SourceDir "engine") -B (Join-Path $SourceDir $BuildDir) `
   -G "Visual Studio 17 2022" -A x64 -T "cuda=$cudaFwd" `
-  -DSTRATA_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=$CudaArch `
-  -DSTRATA_GEOMETRY=q4_lite -DSTRATA_BUILD_TESTS=OFF -DCUDAToolkit_ROOT="$cudaFwd"
+  -DSTRATA_ENABLE_CUDA=ON "-DCMAKE_CUDA_ARCHITECTURES=$CudaArch" `
+  -DSTRATA_GEOMETRY=q4_lite -DSTRATA_BUILD_TESTS=OFF "-DCUDAToolkit_ROOT=$cudaFwd"
+# Every -D argument that holds a variable is quoted as a whole: PowerShell does not expand $vars in a bare
+# argument that starts with "-D", so CMake would receive the literal text "$CudaArch".
 if ($LASTEXITCODE) { throw "CMake configure failed" }
 
 # 3. Build only the engine program
@@ -69,9 +71,11 @@ if ($WithVision) {
   $vdir = Join-Path $SourceDir "build-vision"
   & $cmake -S (Join-Path $SourceDir "terminal\tools\vision") -B $vdir `
     -G "Visual Studio 17 2022" -A x64 -T "cuda=$cudaFwd" `
-    -DSTRATA_VISION_CUDA=ON -DSTRATA_PORTABLE=ON "-DCMAKE_CUDA_ARCHITECTURES=$CudaArch-real;$CudaArch-virtual" -DCUDAToolkit_ROOT="$cudaFwd"
+    -DSTRATA_VISION_CUDA=ON -DSTRATA_PORTABLE=ON "-DCMAKE_CUDA_ARCHITECTURES=$CudaArch-real;$CudaArch-virtual" "-DCUDAToolkit_ROOT=$cudaFwd"
   if ($LASTEXITCODE) { throw "Vision configure failed" }
   & $cmake --build $vdir --config Release --target strata-vision --parallel 4
   if ($LASTEXITCODE) { throw "Vision build failed" }
-  Write-Host "Built $(Join-Path $vdir 'bin\Release\strata-vision.exe')"
+  $vexe = Join-Path $vdir "bin\Release\strata-vision.exe"
+  if (-not (Test-Path $vexe)) { throw "The vision build made no $vexe" }
+  Write-Host "Built $vexe"
 }
