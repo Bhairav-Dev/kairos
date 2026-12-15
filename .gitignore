@@ -18,3 +18,4 @@ venv/
 *.key
 *.pem
 secrets/
+target/

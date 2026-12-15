@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kairos</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="mark"></span>Kairos</div>
+    <div class="engine" id="engine" title="Engine server status">
+      <span class="dot" id="engineDot"></span><span id="engineText">Checking engine…</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="panel controls">
+      <label>Task
+        <textarea id="task" rows="7" placeholder="What should Kairos do? e.g. Read notes.txt and write a 3-bullet summary to summary.md"></textarea>
+      </label>
+      <label>Workspace folder
+        <input id="workspace" type="text" spellcheck="false" placeholder="C:\Users\you\Documents\some-folder">
+        <small>The agent can only read and write inside this folder. It cannot delete.</small>
+      </label>
+      <div class="row">
+        <button id="run" class="primary">Run</button>
+        <button id="stop" disabled>Stop</button>
+      </div>
+      <details class="settings">
+        <summary>Settings</summary>
+        <label>Engine address <input id="endpoint" type="text" spellcheck="false"></label>
+        <div class="row">
+          <label>Max steps <input id="maxSteps" type="number" min="1" max="200"></label>
+          <label>Tokens per reply <input id="maxTokens" type="number" min="256" max="32768" step="256"></label>
+        </div>
+      </details>
+      <div class="runinfo" id="runinfo"></div>
+    </section>
+
+    <section class="panel timeline-panel">
+      <div class="panel-head"><h2>Run</h2><span class="status" id="status">Idle</span></div>
+      <div id="timeline" class="timeline">
+        <div class="empty">Type a task, pick a workspace folder, and press Run. Every model turn, tool call and safeguard shows up here.</div>
+      </div>
+    </section>
+
+    <section class="panel files-panel">
+      <div class="panel-head"><h2>Files</h2><button id="refresh" class="small">Refresh</button></div>
+      <div id="files" class="files"><div class="empty">No workspace yet.</div></div>
+      <div class="preview-head" id="previewHead"></div>
+      <div id="preview" class="preview"></div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
