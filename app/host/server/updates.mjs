@@ -4,6 +4,14 @@ import { OFFLINE_MESSAGE, looksOffline, plainUpdateError } from './update-messag
 const RELEASES = 'https://api.github.com/repos/Niko1221/Strata/releases?per_page=30';
 const RELEASE_PREFIX = 'https://github.com/Niko1221/Strata/releases/';
 
+/**
+ * Kairos takes Strata updates in on purpose (its dev -> staging -> main flow), never from this button: installing Strata's
+ * release would replace Kairos. KAIROS_STRATA_UPDATES=1 turns Strata's own check back on (its tests use it).
+ */
+export const strataUpdatesAllowed = (env = process.env) => env.KAIROS_STRATA_UPDATES === '1';
+export const KAIROS_UPDATES_MESSAGE = 'Kairos updates come from its own repository (github.com/Bhairav-Dev/kairos). Strata releases are not installed from here.';
+const kairosRow = installedVersion => ({ installedVersion: installedVersion ?? null, status: 'unavailable', message: KAIROS_UPDATES_MESSAGE, canInstall: false });
+
 function versionParts(value) {
   const match = /^v?(\d+)\.(\d+)\.(\d+)(?:\+[\w.-]+)?$/.exec(value ?? '');
   return match ? match.slice(1).map(Number) : null;
@@ -14,6 +22,9 @@ function compare(a, b) {
 }
 
 export async function checkUpdates({ appVersion, engineVersion }, fetcher = fetch) {
+  if (!strataUpdatesAllowed()) {
+    return { checkedAt: new Date().toISOString(), strata: kairosRow(appVersion), engine: { installedVersion: engineVersion, status: 'unavailable', canInstall: false, message: 'Engine update checks are not available in this build.' } };
+  }
   let strata;
   try {
     const response = await fetcher(RELEASES, { headers: { accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(10000) });
@@ -106,7 +117,7 @@ export async function checkComponentUpdates({ control, appUpdater = null, appVer
   else Object.assign(strata, { status: 'current', message: 'Strata is up to date.' });
   if (appCheckFailed) strata.details = appCheckFailed;
   if (installPathWarning) strata.installPathWarning = installPathWarning;
-  return { checkedAt, feed: report.feed, strata, engine: engineView, serving: report.serving ?? [] };
+  return { checkedAt, feed: report.feed, strata: strataUpdatesAllowed() ? strata : kairosRow(appVersion), engine: engineView, serving: report.serving ?? [] };
 }
 
 /**

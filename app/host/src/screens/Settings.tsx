@@ -110,7 +110,7 @@ export function SettingsScreen() {
           {tr(panel.sections.map(section => <section className="settings-section" key={section}>
             <h2 className="h3" style={{ marginBottom: 14 }}>{tr(section)}</h2>
             {tr(section === 'Privacy' ? <PrivacyNotes /> : <div className="st-card st-card--flush">
-              {tr(section === 'About' ? <div className="settings-about-brand"><Brand variant="lockup" height={28}/><AboutVersions/></div> : null)}
+              {tr(section === 'About' ? <div className="settings-about-brand"><Brand variant="lockup" height={28}/><AboutVersions/><p className="small muted">{/* not through tr(): the credit always names Strata */}Kairos is built on <a href="https://github.com/Niko1221/Strata" target="_blank" rel="noreferrer">Strata</a> by Niko1221 and contributors, and on DeepSeek’s <a href="https://github.com/deepseek-ai/deepseek-harness" target="_blank" rel="noreferrer">deepseek-harness</a>. Both are MIT licensed.</p></div> : null)}
               {tr(section === 'Storage' ? <SettingsStorage /> : null)}
               {tr(section === 'Update' ? <SettingsUpdates /> : null)}
               {tr(fields.filter(f => f.section === section && !f.advanced).map(f => <Field key={f.label} label={tr(f.label)} hint={tr(f.hint)}>{tr(f.control)}</Field>))}

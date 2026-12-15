@@ -257,7 +257,7 @@ function validChatDefaults(value: unknown): ChatDefaults {
 const PREFS_DEFAULTS: Prefs = {
   language: 'en',
   fontFamily: '',
-  theme: 'system',
+  theme: 'dark',   // Kairos is dark unless the person picks another theme
   contrast: 'standard',
   rail: false,
   focus: false,

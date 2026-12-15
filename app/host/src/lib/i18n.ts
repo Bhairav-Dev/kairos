@@ -1,3 +1,4 @@
+import{isInterfaceCopy,withAppName}from'./brand';
 export const LANGUAGES=[{value:'en',label:'English'},{value:'zh',label:'中文（简体）'},{value:'ja',label:'日本語'},{value:'de',label:'Deutsch'},{value:'fr',label:'Français'},{value:'es',label:'Español'},{value:'ru',label:'Русский'},{value:'pt',label:'Português'},{value:'ko',label:'한국어'},{value:'he',label:'עברית'}] as const;
 export type Language=typeof LANGUAGES[number]['value'];
 type Catalog=Record<string,string>;
@@ -69,7 +70,12 @@ export const translationsReady=()=>loadCatalog(language);
 const localizedTemplateSlots:Record<string,number[]>={s1242:[0],s2473:[1,2],s0825:[0,1],s2455:[0],s2456:[0],s7400:[1]};
 
 /** Translate interface copy only. Non-string React children pass through unchanged. */
+/** The shown text: the translation, with Kairos's name where the interface's own copy says Strata. */
 export function tr<T>(value:T,values?:readonly unknown[]):T{
+ const shown=translate(value,values);
+ return typeof value==='string'&&typeof shown==='string'&&value.includes('Strata')&&isInterfaceCopy(decode(value.trim()))?withAppName(shown) as T:shown;
+}
+function translate<T>(value:T,values?:readonly unknown[]):T{
  if(typeof value!=='string')return value;
  if(language==='en'||!english||!ids||!catalogs[language]){
   if(!values)return decode(value) as T;

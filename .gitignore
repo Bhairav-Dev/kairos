@@ -20,3 +20,12 @@ venv/
 secrets/
 target/
 app/host/dist/
+
+# Desktop app runtime parts: staged before a build, never committed (see docs/DESKTOP.md)
+app/desktop/src-tauri/resources/node/node.exe
+app/desktop/src-tauri/resources/harness/
+app/desktop/src-tauri/resources/control/*
+app/desktop/src-tauri/resources/engine-bundle/*
+!app/desktop/src-tauri/resources/*/.gitignore
+app/desktop/src-tauri/gen/
+app/desktop/node_modules/

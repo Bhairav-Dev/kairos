@@ -1,0 +1,78 @@
+/* Kairos's dark theme: obsidian, white lettering, gold. Loaded last (main.tsx), so it only has to name what it changes.
+   The obsidian and the gold are the logo's own two colours (brand/kairos-logo.svg). Light mode is left as it was.
+
+   Contrast (WCAG): white on --st-surface 19:1, soft ink 15:1, muted ink 7.3:1, gold on --st-surface 11:1, dark ink on gold 11:1. */
+[data-theme='dark'] {
+  /* obsidian: three steps, neutral with a trace of blue */
+  --st-bg: #08090c;
+  --st-surface: #0f1015;
+  --st-surface-2: #17181e;
+  --st-line: #2b2c34;
+  --st-line-soft: #1f2027;
+
+  /* white lettering */
+  --st-ink: #ffffff;
+  --st-ink-soft: #e6e6ea;
+  --st-ink-muted: #a2a3ac;
+  --st-icon: #e6e6ea;
+
+  /* gold: the one accent */
+  --st-accent: #f3bf41;
+  --st-accent-hover: #ffd262;
+  --st-accent-ink: #171103;
+  --st-accent-tint: rgba(243, 191, 65, 0.12);
+  --st-accent-text: #f5c856;
+  --st-focus: #f3bf41;
+  --st-select-bg: #76590f;
+  --st-select-ink: #ffffff;
+  --st-chart-decode: #f3bf41;
+  --st-chart-prefill: #8c6a1c;
+
+  /* a warning is orange here: amber would read as the accent */
+  --st-warn: #ff8f4a;
+  --st-warn-tint: rgba(255, 143, 74, 0.13);
+  --st-warn-text: #ffab78;
+
+  /* the stage the conversation sits on, and the light on it */
+  --st-stage-bg: #0c0d12;
+  --st-glass-bar: #0c0d12;
+  --st-ambient-warm: color-mix(in srgb, var(--st-accent) 5%, transparent);
+  --st-ambient-cool: color-mix(in srgb, var(--st-ink) 3%, transparent);
+  --st-ambient-pearl: color-mix(in srgb, var(--st-accent) 3%, transparent);
+
+  /* gold where the eye should land: Send, and switches that are on */
+  --st-send-bg: #f3bf41;
+  --st-send-bg-hover: #ffd262;
+  --st-send-ink: #171103;
+  --st-send-edge: rgba(255, 226, 150, 0.35);
+  --st-toggle-on-bg: #f3bf41;
+  --st-toggle-on-edge: #f3bf41;
+  --st-toggle-knob: #e6e6ea;
+  --st-toggle-knob-on: #171103;
+
+  /* code and files: neutral, with gold for the names you can click */
+  --st-code-bg: #08090c;
+  --st-code-head-bg: #14151b;
+  --st-code-ink: #ececf0;
+  --st-code-muted: #8f909a;
+  --st-code-gutter: rgba(143, 144, 154, 0.5);
+  --st-inline-code-bg: rgba(255, 255, 255, 0.08);
+  --st-inline-code-ink: #f3f3f5;
+  --st-inline-code-edge: rgba(255, 255, 255, 0.11);
+  --st-file-bg: rgba(243, 191, 65, 0.10);
+  --st-file-edge: rgba(243, 191, 65, 0.24);
+  --st-file-ink: #f5c856;
+  --st-file-dir: #a2a3ac;
+  --st-file-loc: #ffffff;
+  --st-file-badge-bg: rgba(243, 191, 65, 0.15);
+  --st-file-badge-ink: #f5c856;
+
+  /* done / added stays green, where the colour carries the meaning */
+  --kairos-ok: #4ade80;
+}
+
+/* code diffs: added lines are green, removed lines red, as in every diff tool */
+[data-theme='dark'] .tsc-diff__row--add { background: color-mix(in srgb, var(--kairos-ok) 12%, transparent); }
+[data-theme='dark'] .tsc-diff__row--add .tsc-diff__sign,
+[data-theme='dark'] .pm__a,
+[data-theme='dark'] .st-toast[data-tone='success'] .st-toast__icon { color: var(--kairos-ok); }

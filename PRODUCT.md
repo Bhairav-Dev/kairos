@@ -59,10 +59,11 @@ failures seen in Strata's logs (undeclared tool names, repeated calls, paths out
 
 ## Brand Commitments
 
-- Name: Kairos. Icon: amber ring with one clock hand on a dark rounded square (`app/src-tauri/icons/`).
+- Name: Kairos. Mark: a ring with one clock hand, ring in the interface's ink and hand in its emerald accent (`app/host/public/brand/`, drawn by `app/host/scripts/make-kairos-icons.py`). It replaces the first app's amber icon.
 - Credits Strata (MIT, Niko1221 and contributors) as its base; see NOTICE.md.
 - Binding direction from the owner (2026-12-14): the app should look and feel like the Strata desktop
   app, or similar to OpenAI Codex / Claude Code. Basics only, not every Claude feature.
+- Binding (2026-12-15): Kairos is a dark-themed app. Dark is the default on first run whatever the system setting; light stays available in Settings.
 
 ## Evidence on Hand
 

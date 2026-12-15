@@ -1,4 +1,4 @@
-//! Strata Desktop — Tauri shell.
+//! Kairos Desktop — Tauri shell.
 //!
 //! The shell is a *carrier*, not an owner. It does exactly three things:
 //!
@@ -70,7 +70,7 @@ fn open_helper_window(app: &tauri::AppHandle, port: u16, session_id: &str, helpe
         let _ = window.unminimize(); let _ = window.show(); let _ = window.set_focus();
         return Ok(());
     }
-    let title = if name.trim().is_empty() { "Strata helper" } else { name.trim() };
+    let title = if name.trim().is_empty() { "Kairos helper" } else { name.trim() };
     let mut url: tauri::Url = format!("http://127.0.0.1:{port}/").parse().map_err(|_| "The helper window address is invalid.")?;
     url.query_pairs_mut()
         .append_pair("helperWindow", "1")
@@ -314,7 +314,7 @@ fn pick_port() -> Result<u16, String> {
 /// theme, text size, language and the chat list belongs to that origin, so a port that changed on every launch lost all
 /// of it. The preferred port is fixed; only when something else holds it does the app fall back to a free one (and that
 /// launch starts with empty storage, as before).
-const PREFERRED_PORT: u16 = 47831;
+const PREFERRED_PORT: u16 = 47841;
 
 /// Set when the port the person (or the app) wanted was busy: "busy:<wanted>:<used>" (or "reserved:<wanted>:<used>" when nothing listens on it:
 /// the system keeps it back, #7244). The host gets it as STRATA_PORT_NOTICE and tells the
@@ -483,7 +483,7 @@ fn wait_for_health(
     while Instant::now() < deadline {
         // A host that already died will never answer: say so now instead of after the timeout.
         if let Some(why) = exited() {
-            return Err(format!("the Strata App Host stopped before it became healthy: {why}"));
+            return Err(format!("the Kairos App Host stopped before it became healthy: {why}"));
         }
         if !port_is_bound(port) {
             last = "the host has not bound the port yet".into();
@@ -494,14 +494,14 @@ fn wait_for_health(
         match ureq_get(&url) {
             Ok((status, body)) => match identity::classify_health(&status, &body) {
                 identity::Answer::AppHost => return Ok(()),
-                identity::Answer::ModelServer => last = "a Strata model server (started from the Terminal) answers on this port, not the App Host".into(),
+                identity::Answer::ModelServer => last = "a Kairos model server (started from the Terminal) answers on this port, not the App Host".into(),
                 identity::Answer::Other => last = "the host answered with a non-2xx status".into(),
             },
             Err(e) => last = e,
         }
         std::thread::sleep(Duration::from_millis(50));
     }
-    Err(format!("the Strata App Host did not become healthy at {url}: {last}"))
+    Err(format!("the Kairos App Host did not become healthy at {url}: {last}"))
 }
 
 /// A minimal blocking HTTP POST with no body (the shell's one clean-stop request). Returns the status line.
@@ -543,7 +543,7 @@ fn http_request_body(method: &str, url: &str, headers: &[(&str, &str)], body: Op
     Ok((status, response))
 }
 
-/// Who answers `/api/health` on this loopback port: the App Host, a Strata model server from the Terminal, or something else / nothing.
+/// Who answers `/api/health` on this loopback port: the App Host, a Kairos model server from the Terminal, or something else / nothing.
 pub(crate) fn health_answer(port: u16) -> identity::Answer {
     match ureq_get(&format!("http://127.0.0.1:{port}/api/health")) {
         Ok((status, body)) => identity::classify_health(&status, &body),
@@ -629,7 +629,7 @@ fn host_command(res: &Path, port: u16, shutdown_token: &str) -> Result<Command, 
     if let Some(notice) = PORT_NOTICE.lock().unwrap().clone() {
         cmd.env("STRATA_PORT_NOTICE", notice);
     }
-    // A user with the Strata API worker on a different port sets this; unset means the worker's
+    // A user with the Kairos API worker on a different port sets this; unset means the worker's
     // documented loopback default.
     if let Ok(url) = std::env::var("STRATA_SERVER_URL") {
         cmd.env("STRATA_SERVER_URL", url);
@@ -764,7 +764,7 @@ fn packaged_resource_dir(exe: &Path) -> Option<PathBuf> {
     let mut candidates = vec![dir.to_path_buf()];
     if let Some(up) = dir.parent() {
         candidates.push(up.join("Resources"));
-        candidates.push(up.join("lib").join("Strata"));
+        candidates.push(up.join("lib").join("Kairos"));
         candidates.push(up.join("lib").join("strata-desktop"));
     }
     candidates
@@ -1006,7 +1006,7 @@ fn write_self_test_report(path: &str, steps: Vec<(String, bool, String)>, error:
 fn main() {
     // ------------------------------------------------------------------ self-test
     //
-    // `Strata.app/Contents/MacOS/strata-desktop --self-test[=path]` starts the App Host from the
+    // `Kairos.app/Contents/MacOS/strata-desktop --self-test[=path]` starts the App Host from the
     // *packaged resources*, waits for it to answer, checks that it serves the supplied UI, writes a
     // JSON report and exits 0/1. This is what makes the shipped artifact verifiable without a human
     // at the screen — the lesson from the Electron attempt, where a packaged app that never started
@@ -1039,7 +1039,7 @@ fn main() {
         if !options.window_child {
             std::process::exit(supervisor::run(&options));
         }
-        // A window process its shell did not start is the app updater's restart (the shell that owned the window is stopping): start Strata again normally.
+        // A window process its shell did not start is the app updater's restart (the shell that owned the window is stopping): start Kairos again normally.
         if !supervisor::started_by_shell(std::env::var(supervisor::SHELL_PID_ENV).ok().as_deref(), std::os::unix::process::parent_id()) {
             std::process::exit(supervisor::restart_after_update());
         }
@@ -1093,12 +1093,12 @@ fn run_embedded() {
             let shell_token = handle.state::<ShutdownToken>().0.lock().map(|t| t.clone().unwrap_or_default()).unwrap_or_default();
             if let Err(e) = open_window(app, port, &shell_token) {
                 kill_host(&handle);
-                desktoplog::startup_failed(&format!("the Strata window could not be opened: {e}"))
+                desktoplog::startup_failed(&format!("the Kairos window could not be opened: {e}"))
             }
             Ok(())
         })
         .on_window_event(|window, event| {
-            // "Minimise to tray" (Settings, off by default): closing the main window hides it and keeps Strata running in the tray; Quit in the
+            // "Minimise to tray" (Settings, off by default): closing the main window hides it and keeps Kairos running in the tray; Quit in the
             // tray menu ends it (#3477). If no tray could be made the window closes as before.
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == "main" {
@@ -1120,7 +1120,7 @@ fn run_embedded() {
             }
         })
         .build(tauri::generate_context!())
-        .unwrap_or_else(|e| desktoplog::startup_failed(&format!("the Strata application could not be built: {e}")))
+        .unwrap_or_else(|e| desktoplog::startup_failed(&format!("the Kairos application could not be built: {e}")))
         .run(|app, event| {
             if let tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit = event {
                 stop_host(app);
@@ -1139,7 +1139,7 @@ fn devtools_wanted(value: Option<&str>) -> bool {
 fn open_window(app: &tauri::App, port: u16, shell_token: &str) -> Result<(), Box<dyn std::error::Error>> {
     let origin = format!("http://127.0.0.1:{port}");
     let url = origin.parse().expect("a valid loopback URL");
-    let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url)).title("Strata").inner_size(1440.0, 920.0).min_inner_size(900.0, 600.0)
+    let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url)).title("Kairos").inner_size(1440.0, 920.0).min_inner_size(900.0, 600.0)
         .devtools(devtools_wanted(std::env::var("STRATA_DEVTOOLS").ok().as_deref()));
     // Dropping pictures on the chat (QA report 1, item 4). Windows: the shell's own file-drop handler is off, because with it on the system hands
     // the dropped file to the shell and the page never sees it; with it off the page gets ordinary drag and drop events (app/host DropZone), as
@@ -1463,7 +1463,7 @@ fn run_window_process() -> ! {
             }
         })
         .build(tauri::generate_context!())
-        .expect("error while building the Strata application")
+        .expect("error while building the Kairos application")
         .run(|_app, _event| {});
     std::process::exit(0)
 }
@@ -1498,7 +1498,7 @@ mod tests {
         assert!(script.contains("x.png") && script.ends_with("}));"));
     }
 
-    /// A loopback server that answers every request with `body` as a 200 (what a Strata model server or the App Host does on /api/health).
+    /// A loopback server that answers every request with `body` as a 200 (what a Kairos model server or the App Host does on /api/health).
     fn answer_with(body: &'static str) -> u16 {
         use std::io::{Read, Write};
         let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
@@ -1548,7 +1548,7 @@ mod tests {
         let first = pick_stable_port().unwrap();
         let second = pick_stable_port().unwrap();
         if first == PREFERRED_PORT {
-            // (when another program already holds the preferred port, as an installed Strata does on a dev PC, every call falls back to a fresh port)
+            // (when another program already holds the preferred port, as an installed Kairos does on a dev PC, every call falls back to a fresh port)
             assert_eq!(first, second);
         }
         // held by another program: a different free port, not a failure
@@ -1586,7 +1586,7 @@ mod tests {
             plain_path(PathBuf::from(r"\\?\UNC\srv\share\x")),
             PathBuf::from(r"\\srv\share\x")
         );
-        assert_eq!(plain_path(PathBuf::from("/usr/lib/Strata")), PathBuf::from("/usr/lib/Strata"));
+        assert_eq!(plain_path(PathBuf::from("/usr/lib/Kairos")), PathBuf::from("/usr/lib/Kairos"));
     }
 
     #[test]
@@ -1656,7 +1656,7 @@ mod tests {
         for (exe_rel, res_rel) in [
             ("Contents/MacOS/strata-desktop", "Contents/Resources"),
             ("install/strata-desktop.exe", "install"),
-            ("usr/bin/strata-desktop", "usr/lib/Strata"),
+            ("usr/bin/strata-desktop", "usr/lib/Kairos"),
         ] {
             let exe = root.join(exe_rel);
             let res = root.join(res_rel);
@@ -1680,14 +1680,14 @@ mod tests {
         std::fs::write(res.join("node").join(NODE_EXE), b"").unwrap();
         // a caller's environment must not widen the bind address: the command sets it itself
         std::env::set_var("STRATA_BIND", "0.0.0.0");
-        let cmd = host_command(&res, 47831, "s3cret").expect("a host command");
+        let cmd = host_command(&res, 47841, "s3cret").expect("a host command");
         std::env::remove_var("STRATA_BIND");
         let env: std::collections::HashMap<String, String> = cmd
             .get_envs()
             .filter_map(|(k, v)| Some((k.to_string_lossy().into_owned(), v?.to_string_lossy().into_owned())))
             .collect();
         assert_eq!(env.get("STRATA_BIND").map(String::as_str), Some("127.0.0.1"));
-        assert_eq!(env.get("STRATA_PORT").map(String::as_str), Some("47831"));
+        assert_eq!(env.get("STRATA_PORT").map(String::as_str), Some("47841"));
         assert_eq!(env.get("STRATA_SHUTDOWN_TOKEN").map(String::as_str), Some("s3cret"));
         assert_eq!(env.get("STRATA_PACKAGED").map(String::as_str), Some("1"));
         assert_eq!(env.get("STRATA_NO_ACQUIRE").map(String::as_str), Some("1"));
@@ -1700,8 +1700,8 @@ mod tests {
     #[test]
     fn permission_denied_port_skips_tcp_probes_and_fast_occupancy_check_works() {
         let t0 = Instant::now();
-        let notice = port_conflict_notice(47831, 51234, std::io::ErrorKind::PermissionDenied);
-        assert_eq!(notice, "reserved:47831:51234");
+        let notice = port_conflict_notice(47841, 51234, std::io::ErrorKind::PermissionDenied);
+        assert_eq!(notice, "reserved:47841:51234");
         assert!(t0.elapsed() < Duration::from_millis(20));
 
         let held = TcpListener::bind(("127.0.0.1", 0)).unwrap();

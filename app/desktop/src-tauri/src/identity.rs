@@ -10,7 +10,7 @@
 pub enum Answer {
     /// The App Host (this app's own server).
     AppHost,
-    /// The Strata model server started from the Terminal (`strata launch` / `strata serve`).
+    /// The Kairos model server started from the Terminal (`strata launch` / `strata serve`).
     ModelServer,
     /// Anything else, or no good answer.
     Other,

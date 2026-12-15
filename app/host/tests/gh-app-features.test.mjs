@@ -140,7 +140,7 @@ test('approval notifications: shell first, the page second, nothing when off or 
   assert.match(A.approvalNotice('write_file').body, /write_file/);
   assert.notEqual(A.approvalNotice('write_file').title, 'Strata needs your answer');
   A.setTranslationLanguage('en');
-  assert.equal(A.approvalNotice('').body, 'The assistant wants to use a tool. Open Strata to approve or deny.');
+  assert.equal(A.approvalNotice('').body, 'The assistant wants to use a tool. Open Kairos to approve or deny.');
 });
 
 test('every new string exists in all eight languages with the same slots, and does not collide with another catalog', async () => {
@@ -165,7 +165,7 @@ test('every new string exists in all eight languages with the same slots, and do
     A.setTranslationLanguage(l);
     assert.equal(A.tr('Energy since start'), gh[l].gh01, l);
     assert.equal(A.tr('Port {0} is used by another program, so Strata started on port {1}. Chats and settings saved on port {0} are not shown until Strata can use it again. Close the other program and restart Strata.', [47831, 51234]),
-      gh[l][busyId].replaceAll('{0}', '47831').replaceAll('{1}', '51234'), l);
+      gh[l][busyId].replaceAll('{0}', '47841').replaceAll('{1}', '51234').replace(/\bStrata\b/g, 'Kairos'), l);
   }
   A.setTranslationLanguage('en');
 });
@@ -214,7 +214,7 @@ test('the host route for the shell: a browser has no shell, the port choice is s
   const get = async path => (await fetch(base + path)).json();
   const post = (path, body) => fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const first = await get('/api/shell');
-  assert.equal(first.desktop, false); assert.equal(first.tray, false); assert.equal(first.port, port); assert.equal(first.defaultPort, 47831);
+  assert.equal(first.desktop, false); assert.equal(first.tray, false); assert.equal(first.port, port); assert.equal(first.defaultPort, 47841);
   assert.equal(first.pinnedPort, null); assert.equal(first.minimizeToTray, false);
   assert.deepEqual(first.portNotice, { wanted: 47831, used: port });
   assert.deepEqual(await get('/api/locale'), { locale: 'de-DE', region: 'DE', currency: null, source: 'test' }, 'the host names the regional format; the page maps it to a currency');

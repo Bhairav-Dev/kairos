@@ -31,7 +31,7 @@ test('the damaged-chat ids and texts do not collide with the catalogs they are m
   }
   for (const l of languages) {
     setTranslationLanguage(l);
-    for (const [id, text] of Object.entries(catalogs.en)) assert.equal(tr(text), catalogs[l][id], `${l}:${id}`);
+    for (const [id, text] of Object.entries(catalogs.en)) assert.equal(tr(text), catalogs[l][id].replace(/\bStrata\b/g, 'Kairos'), `${l}:${id}`);
   }
   setTranslationLanguage('ru');
   assert.equal(tr('Delete {0}.json'.replace('{0}', 's_9ab1cd')), catalogs.ru.dmg05.replace('{0}', 's_9ab1cd'));

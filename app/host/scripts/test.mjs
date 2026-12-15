@@ -8,18 +8,30 @@ const root=resolve(import.meta.dirname,'..');
    with a long name were 34,272 characters against Windows' 32,767 and the spawn failed with ENAMETOOLONG; relative, the line is about 12,000 wherever the checkout is. */
 const files=readdirSync(resolve(root,'tests')).filter(name=>name.endsWith('.test.mjs')).sort().map(name=>`tests/${name}`);
 /* Every test file runs against scratch copies of the per-user places the host writes to (the owner's real profile is never touched). */
-import {mkdirSync,mkdtempSync} from 'node:fs';
+import {existsSync,mkdirSync,mkdtempSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 const scratch=mkdtempSync(join(tmpdir(),'strata-host-suite-profile-'));
 // Harness discovers personal skills through the home directory, independently of APPDATA/XDG.
 const home=join(scratch,'home');mkdirSync(home);
-const env={...process.env,HOME:home,USERPROFILE:home,STRATA_HOME:home,STRATA_SETTINGS_FILE:join(scratch,'app-settings.json'),STRATA_COMPONENTS_DIR:join(scratch,'components'),LOCALAPPDATA:join(scratch,'Local'),APPDATA:join(scratch,'Roaming'),XDG_DATA_HOME:join(scratch,'xdg-data'),XDG_STATE_HOME:join(scratch,'xdg-state'),XDG_CONFIG_HOME:join(scratch,'xdg-config')};
+// KAIROS_STRATA_UPDATES: Strata's own update check, which Kairos turns off, stays tested.
+const env={...process.env,KAIROS_STRATA_UPDATES:'1',HOME:home,USERPROFILE:home,STRATA_HOME:home,STRATA_SETTINGS_FILE:join(scratch,'app-settings.json'),STRATA_COMPONENTS_DIR:join(scratch,'components'),LOCALAPPDATA:join(scratch,'Local'),APPDATA:join(scratch,'Roaming'),XDG_DATA_HOME:join(scratch,'xdg-data'),XDG_STATE_HOME:join(scratch,'xdg-state'),XDG_CONFIG_HOME:join(scratch,'xdg-config')};
 /* Run from PowerShell 7 (GitHub's Windows runners), PSModulePath names PowerShell 7's module folders first and a Windows PowerShell 5.1 child
    that a test starts cannot load Get-Acl / Get-FileHash from them: keep only the folders that are not PowerShell 7's. */
 if(process.platform==='win32'&&env.PSModulePath){const ps7=p=>{const l=p.toLowerCase().replace(/\//g,'\\');return l.includes('\\powershell\\')&&!l.includes('\\windowspowershell\\');};env.PSModulePath=env.PSModulePath.split(';').filter(p=>p&&!ps7(p)).join(';');}
 /* A test that never finishes fails after STRATA_TEST_TIMEOUT_MS (default 10 minutes) instead of holding the whole run for ever; extra arguments (a reporter, --test-name-pattern) go to node --test. */
+/* Kairos has no copy of Strata's Terminal (terminal/ at the repository root). Tests that compare the app with its files are left out, and said so. */
+const terminal=resolve(root,'../../terminal');
+const needsTerminal=['tests/computer-use-reserve.test.mjs','tests/gpu-roles.test.mjs'];
+const needsTerminalNames=['the drafter memory figures in the app are the ones strata_control','(b) the Terminal and the app hold the same words','no French string keeps a plain space before',
+  'every German string addresses the reader as Sie','A19: a tuning measured on an older engine says so',"the app's fit word is Control's"];
+const skips=[];
+if(!existsSync(terminal)){
+ for(const name of needsTerminal)files.splice(files.indexOf(name),1);
+ for(const name of needsTerminalNames)skips.push(`--test-skip-pattern=${name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}`);
+ console.log(`Left out (they read Strata's Terminal, which is not in this repository): ${needsTerminal.length} files and ${needsTerminalNames.length} tests.`);
+}
 const timeout=Number(process.env.STRATA_TEST_TIMEOUT_MS)||600000;
-const child=spawn(process.execPath,['--test',`--test-timeout=${timeout}`,...process.argv.slice(2),...files],{cwd:root,stdio:'inherit',env});
+const child=spawn(process.execPath,['--test',`--test-timeout=${timeout}`,...skips,...process.argv.slice(2),...files],{cwd:root,stdio:'inherit',env});
 child.on('error',error=>{console.error(error.message);process.exitCode=1;});
 child.on('exit',(code,signal)=>{process.exitCode=code??(signal?1:0);});

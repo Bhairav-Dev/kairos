@@ -1,16 +1,16 @@
 //! The shell's own choices and the two things the host asks of it besides updates (#3402, #3477).
 //!
-//! `<Strata data folder>/shell-prefs.json` is written by the App Host when the person changes a setting
-//! (`app/host/server/shell-prefs.mjs`) and read here when Strata starts, before any page exists:
+//! `<Kairos data folder>/shell-prefs.json` is written by the App Host when the person changes a setting
+//! (`app/host/server/shell-prefs.mjs`) and read here when Kairos starts, before any page exists:
 //!
 //!   { "port": 0 | 1024..65535, "tray": false, "language": "en" }
 //!
-//! * `port`: the port the window's origin uses. 0 is the default, 47831. When the port is busy the shell takes a free one and tells the
+//! * `port`: the port the window's origin uses. 0 is the default, 47841. When the port is busy the shell takes a free one and tells the
 //!   host (`STRATA_PORT_NOTICE=busy:<wanted>:<used>`, or `reserved:<wanted>:<used>` when nothing listens on it: the system keeps the port
 //!   back, #7244), which shows the person a warning: the chats and settings of the page are kept per port, so a different port starts
 //!   empty. The port taken is remembered in `shell-fallback-port.json` (written by the shell only) and used again at the next start while
 //!   it is free, so the page keeps one origin.
-//! * `tray`: closing the window hides it and keeps Strata running in the tray (Windows, macOS). The tray menu follows `language`.
+//! * `tray`: closing the window hides it and keeps Kairos running in the tray (Windows, macOS). The tray menu follows `language`.
 //! * `/shell/notify` on the loopback bridge shows a desktop notification (an approval is waiting) whether the window is open or hidden.
 
 use std::path::PathBuf;
@@ -168,16 +168,16 @@ pub fn clean_text(text: &str, max: usize) -> String {
 /// The tray menu: (open, quit, tooltip), in the app's language.
 pub fn tray_labels(language: &str) -> (&'static str, &'static str, &'static str) {
     match language {
-        "zh" => ("打开 Strata", "退出 Strata", "Strata"),
-        "ja" => ("Strata を開く", "Strata を終了", "Strata"),
-        "de" => ("Strata öffnen", "Strata beenden", "Strata"),
-        "fr" => ("Ouvrir Strata", "Quitter Strata", "Strata"),
-        "es" => ("Abrir Strata", "Salir de Strata", "Strata"),
-        "ru" => ("Открыть Strata", "Выйти из Strata", "Strata"),
-        "pt" => ("Abrir o Strata", "Sair do Strata", "Strata"),
-        "ko" => ("Strata 열기", "Strata 종료", "Strata"),
-        "he" => ("פתיחת Strata", "יציאה מ-Strata", "Strata"),
-        _ => ("Open Strata", "Quit Strata", "Strata"),
+        "zh" => ("打开 Kairos", "退出 Kairos", "Kairos"),
+        "ja" => ("Kairos を開く", "Kairos を終了", "Kairos"),
+        "de" => ("Kairos öffnen", "Kairos beenden", "Kairos"),
+        "fr" => ("Ouvrir Kairos", "Quitter Kairos", "Kairos"),
+        "es" => ("Abrir Kairos", "Salir de Kairos", "Kairos"),
+        "ru" => ("Открыть Kairos", "Выйти из Kairos", "Kairos"),
+        "pt" => ("Abrir o Kairos", "Sair do Kairos", "Kairos"),
+        "ko" => ("Kairos 열기", "Kairos 종료", "Kairos"),
+        "he" => ("פתיחת Kairos", "יציאה מ-Kairos", "Kairos"),
+        _ => ("Open Kairos", "Quit Kairos", "Kairos"),
     }
 }
 
@@ -221,7 +221,7 @@ mod native {
         }
     }
 
-    /// Hide the window and keep Strata running in the tray (made on the first need, with the menu in the app's language).
+    /// Hide the window and keep Kairos running in the tray (made on the first need, with the menu in the app's language).
     pub fn hide_to_tray(app: &AppHandle, language: &str) {
         if app.tray_by_id(TRAY_ID).is_none() {
             let (open, quit, tip) = super::tray_labels(language);
@@ -290,7 +290,7 @@ pub fn windows_autostart_args(exe: &str, enabled: bool) -> Vec<String> {
             "add".into(),
             r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run".into(),
             "/v".into(),
-            "Strata".into(),
+            "Kairos".into(),
             "/t".into(),
             "REG_SZ".into(),
             "/d".into(),
@@ -302,7 +302,7 @@ pub fn windows_autostart_args(exe: &str, enabled: bool) -> Vec<String> {
             "delete".into(),
             r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run".into(),
             "/v".into(),
-            "Strata".into(),
+            "Kairos".into(),
             "/f".into(),
         ]
     }
@@ -310,15 +310,15 @@ pub fn windows_autostart_args(exe: &str, enabled: bool) -> Vec<String> {
 
 pub fn macos_launchagent_plist(exe: &str) -> String {
     format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>Label</key><string>io.strata.desktop</string>\n  <key>ProgramArguments</key><array><string>{exe}</string></array>\n  <key>RunAtLoad</key><true/>\n</dict>\n</plist>\n"
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>Label</key><string>dev.bhairav.kairos.desktop</string>\n  <key>ProgramArguments</key><array><string>{exe}</string></array>\n  <key>RunAtLoad</key><true/>\n</dict>\n</plist>\n"
     )
 }
 
 pub fn linux_desktop_entry(exe: &str) -> String {
-    format!("[Desktop Entry]\nType=Application\nName=Strata\nExec=\"{exe}\"\nX-GNOME-Autostart-enabled=true\n")
+    format!("[Desktop Entry]\nType=Application\nName=Kairos\nExec=\"{exe}\"\nX-GNOME-Autostart-enabled=true\n")
 }
 
-/// Register or unregister Strata to start when the user logs in.
+/// Register or unregister Kairos to start when the user logs in.
 pub fn apply_autostart(enabled: bool) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let exe_str = exe.to_string_lossy().into_owned();
@@ -341,7 +341,7 @@ pub fn apply_autostart(enabled: bool) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
         let home = std::env::var_os("HOME").ok_or_else(|| "HOME is not set".to_string())?;
-        let path = PathBuf::from(home).join("Library/LaunchAgents/io.strata.desktop.plist");
+        let path = PathBuf::from(home).join("Library/LaunchAgents/dev.bhairav.kairos.desktop.plist");
         if enabled {
             if let Some(dir) = path.parent() { std::fs::create_dir_all(dir).map_err(|e| e.to_string())?; }
             std::fs::write(&path, macos_launchagent_plist(&exe_str)).map_err(|e| e.to_string())
@@ -380,21 +380,21 @@ mod tests {
         assert_eq!(parse_prefs("\u{feff}{\"port\":47900}").port, 47900);
         assert_eq!(parse_prefs(r#"{"port":80}"#).port, 0, "a port below 1024 is not used");
         assert_eq!(parse_prefs(r#"{"port":70000}"#).port, 0);
-        assert_eq!(parse_prefs(r#"{"port":"47831"}"#).port, 0, "a text is not a number");
+        assert_eq!(parse_prefs(r#"{"port":"47841"}"#).port, 0, "a text is not a number");
         assert_eq!(parse_prefs(r#"{"tray":"yes","language":"xx"}"#), Prefs::default());
     }
 
     #[test]
     fn the_wanted_port_is_the_choice_or_the_usual_one() {
-        assert_eq!(wanted_port(&Prefs::default(), 47831), 47831);
-        assert_eq!(wanted_port(&Prefs { port: 47900, ..Prefs::default() }, 47831), 47900);
-        assert_eq!(busy_notice(47831, 51234), "busy:47831:51234");
+        assert_eq!(wanted_port(&Prefs::default(), 47841), 47841);
+        assert_eq!(wanted_port(&Prefs { port: 47900, ..Prefs::default() }, 47841), 47900);
+        assert_eq!(busy_notice(47841, 51234), "busy:47841:51234");
     }
 
     #[test]
     fn a_reserved_port_is_told_from_a_busy_one_by_what_a_connection_gives() {
         use std::io::ErrorKind;
-        assert_eq!(reserved_notice(47831, 30159), "reserved:47831:30159");
+        assert_eq!(reserved_notice(47841, 30159), "reserved:47841:30159");
         assert_eq!(holder_from(None), Holder::Program, "somebody answered: in use");
         assert_eq!(holder_from(Some(ErrorKind::ConnectionRefused)), Holder::Nobody, "nobody listens: the system keeps the port back");
         assert_eq!(holder_from(Some(ErrorKind::TimedOut)), Holder::Unknown, "a firewall that drops is not told apart");
@@ -412,21 +412,21 @@ mod tests {
 
     #[test]
     fn the_fallback_port_is_kept_for_the_port_it_replaced() {
-        let text = fallback_text(47831, 30159);
-        assert_eq!(parse_fallback(&text, 47831), Some(30159));
+        let text = fallback_text(47841, 30159);
+        assert_eq!(parse_fallback(&text, 47841), Some(30159));
         assert_eq!(parse_fallback(&text, 47900), None, "a different wanted port (the person changed it) forgets it");
-        assert_eq!(parse_fallback(&fallback_text(47831, 47831), 47831), None, "never the wanted port itself");
-        assert_eq!(parse_fallback(&fallback_text(47831, 80), 47831), None, "below 1024 is not used");
-        assert_eq!(parse_fallback("{ not json", 47831), None);
-        assert_eq!(parse_fallback("{\"wanted\":47831}", 47831), None);
-        assert_eq!(parse_fallback("\u{feff}{\"wanted\":47831,\"port\":51000}", 47831), Some(51000));
-        assert_eq!(parse_fallback(r#"{"wanted":"47831","port":"51000"}"#, 47831), None, "a text is not a number");
+        assert_eq!(parse_fallback(&fallback_text(47841, 47841), 47841), None, "never the wanted port itself");
+        assert_eq!(parse_fallback(&fallback_text(47841, 80), 47841), None, "below 1024 is not used");
+        assert_eq!(parse_fallback("{ not json", 47841), None);
+        assert_eq!(parse_fallback("{\"wanted\":47841}", 47841), None);
+        assert_eq!(parse_fallback("\u{feff}{\"wanted\":47841,\"port\":51000}", 47841), Some(51000));
+        assert_eq!(parse_fallback(r#"{"wanted":"47841","port":"51000"}"#, 47841), None, "a text is not a number");
     }
 
     #[test]
     fn query_values_are_decoded_and_bounded() {
-        let path = "/shell/notify?title=Strata%20needs%20your%20answer&body=a%20%26%20b%3F+ok";
-        assert_eq!(query_value(path, "title").as_deref(), Some("Strata needs your answer"));
+        let path = "/shell/notify?title=Kairos%20needs%20your%20answer&body=a%20%26%20b%3F+ok";
+        assert_eq!(query_value(path, "title").as_deref(), Some("Kairos needs your answer"));
         assert_eq!(query_value(path, "body").as_deref(), Some("a & b? ok"));
         assert_eq!(query_value(path, "missing"), None);
         assert_eq!(query_value("/shell/notify", "title"), None);
@@ -451,13 +451,13 @@ mod tests {
 
     #[test]
     fn autostart_helpers_format_clean_os_entries() {
-        let add = windows_autostart_args(r"C:\Program Files\Strata\Strata.exe", true);
+        let add = windows_autostart_args(r"C:\Program Files\Kairos\Kairos.exe", true);
         assert_eq!(add[0], "add");
-        assert!(add.iter().any(|a| a.contains("Strata.exe")));
-        let del = windows_autostart_args(r"C:\Program Files\Strata\Strata.exe", false);
+        assert!(add.iter().any(|a| a.contains("Kairos.exe")));
+        let del = windows_autostart_args(r"C:\Program Files\Kairos\Kairos.exe", false);
         assert_eq!(del[0], "delete");
-        let plist = macos_launchagent_plist("/Applications/Strata.app/Contents/MacOS/Strata");
-        assert!(plist.contains("io.strata.desktop") && plist.contains("<true/>"));
+        let plist = macos_launchagent_plist("/Applications/Kairos.app/Contents/MacOS/Kairos");
+        assert!(plist.contains("dev.bhairav.kairos.desktop") && plist.contains("<true/>"));
         let desktop = linux_desktop_entry("/usr/bin/strata");
         assert!(desktop.contains("Exec=\"/usr/bin/strata\"") && desktop.contains("X-GNOME-Autostart-enabled=true"));
     }

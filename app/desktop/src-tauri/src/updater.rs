@@ -10,7 +10,7 @@
 //!
 //! The update itself is Tauri's: it downloads the installer, checks its minisign signature against the public key in
 //! `tauri.conf.json` (`plugins.updater.pubkey`, the owner's separate updater key) and installs. A check or an install happens
-//! only when the user presses "Check for updates" / "Update Strata"; nothing here runs on start, and nothing here touches
+//! only when the user presses "Check for updates" / "Update Kairos"; nothing here runs on start, and nothing here touches
 //! engines or models (those are Control's component updater: `strata update`).
 
 use std::io::{Read, Write};
@@ -25,7 +25,7 @@ use tauri_plugin_updater::UpdaterExt;
 /// Where an endpoint other than the one in `tauri.conf.json` may come from: a local test feed. Only loopback or https.
 const ENDPOINT_ENV: &str = "STRATA_UPDATE_APP_ENDPOINT";
 
-/// Environment variables that point Strata Desktop at a custom profile/storage layout (e.g. a user launcher script).
+/// Environment variables that point Kairos Desktop at a custom profile/storage layout (e.g. a user launcher script).
 const CUSTOM_PROFILE_ENVS: [&str; 6] = [
     "STRATA_DESKTOP_DATA_DIR",
     "STRATA_HOME",
@@ -79,7 +79,7 @@ pub(crate) fn custom_profile_env_vars() -> Vec<String> {
         .collect()
 }
 
-/// Validate that a directory is a safe, real target for NSIS `/D=<dir>` (absolute, no quotes/newlines, not inside temp or `%LOCALAPPDATA%\Strata`).
+/// Validate that a directory is a safe, real target for NSIS `/D=<dir>` (absolute, no quotes/newlines, not inside temp or `%LOCALAPPDATA%\Kairos`).
 pub(crate) fn safe_installer_target_dir(dir: &Path, temp_dir: Option<&Path>, local_app_data: Option<&Path>) -> Option<String> {
     let clean = strip_win_prefix(&dir.to_string_lossy());
     let clean = clean.trim_end_matches(['\\', '/']).to_string();
@@ -100,7 +100,7 @@ pub(crate) fn safe_installer_target_dir(dir: &Path, temp_dir: Option<&Path>, loc
         }
     }
     if let Some(lad) = local_app_data {
-        let data_dir = normalize_install_dir(&lad.join("Strata").to_string_lossy());
+        let data_dir = normalize_install_dir(&lad.join("Kairos").to_string_lossy());
         if !data_dir.is_empty() && norm == data_dir {
             return None;
         }
@@ -124,7 +124,7 @@ fn running_install_dir() -> Option<PathBuf> {
     Some(PathBuf::from(strip_win_prefix(&parent.to_string_lossy())))
 }
 
-/// Windows: read the registered install folder from HKCU (`Software\Strata\Strata` or `Uninstall\Strata\InstallLocation`).
+/// Windows: read the registered install folder from HKCU (`Software\Kairos\Kairos` or `Uninstall\Kairos\InstallLocation`).
 #[cfg(windows)]
 fn registered_install_dir() -> Option<PathBuf> {
     use std::ffi::OsString;
@@ -168,8 +168,8 @@ fn registered_install_dir() -> Option<PathBuf> {
         if s.is_empty() { None } else { Some(s) }
     }
 
-    read_hkcu_str(r"Software\Strata\Strata", None)
-        .or_else(|| read_hkcu_str(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Strata", Some("InstallLocation")))
+    read_hkcu_str(r"Software\Kairos\Kairos", None)
+        .or_else(|| read_hkcu_str(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Kairos", Some("InstallLocation")))
         .map(|s| PathBuf::from(strip_win_prefix(&s)))
 }
 
@@ -263,7 +263,7 @@ async fn stage_download(app: &AppHandle, progress: &Arc<Mutex<Progress>>) -> Res
     let updater = updater_for(app)?;
     let update = match updater.check().await.map_err(|e| e.to_string())? {
         Some(update) => update,
-        None => return Err("There is no newer version of the Strata app.".into()),
+        None => return Err("There is no newer version of the Kairos app.".into()),
     };
     {
         let mut p = progress.lock().unwrap();
@@ -307,12 +307,12 @@ async fn apply_bytes(app: AppHandle, staged_update: StagedUpdate, progress: Arc<
 
 /// Windows: the installer could not be started, and the App Host was stopped above, so the window in front of the person has nothing behind it any more.
 /// The plugin's own install is not tried here: it starts the installer inside this app's job and exits, which ends the installer half way through its files.
-/// The reason goes into the run log and the state, and the app starts again (a new host), so the person has a working Strata and the host can say that the update
+/// The reason goes into the run log and the state, and the app starts again (a new host), so the person has a working Kairos and the host can say that the update
 /// did not finish (its saved job names the version it started from).
 #[cfg(windows)]
 fn install_fallback(app: &AppHandle, _staged: &StagedUpdate, _progress: &Arc<Mutex<Progress>>, first: String, fail: &dyn Fn(String)) {
     if let Some(log) = crate::desktoplog::run_log() {
-        log.line("shell", &format!("app update: {first}; starting Strata again"));
+        log.line("shell", &format!("app update: {first}; starting Kairos again"));
     }
     fail(first);
     app.restart();
@@ -691,34 +691,34 @@ mod tests {
     #[test]
     fn install_path_mismatch_normalizes_case_slashes_and_verbatim_prefix() {
         assert!(!install_path_mismatch(
-            Some(Path::new(r"\\?\C:\Strata\App\")),
+            Some(Path::new(r"\\?\C:\Kairos\App\")),
             Some(Path::new(r#""c:/strata/app""#))
         ));
         assert!(install_path_mismatch(
-            Some(Path::new(r"C:\Strata\App")),
-            Some(Path::new(r"D:\Strata"))
+            Some(Path::new(r"C:\Kairos\App")),
+            Some(Path::new(r"D:\Kairos"))
         ));
-        assert!(!install_path_mismatch(Some(Path::new(r"C:\Strata\App")), None));
-        assert!(!install_path_mismatch(None, Some(Path::new(r"D:\Strata"))));
+        assert!(!install_path_mismatch(Some(Path::new(r"C:\Kairos\App")), None));
+        assert!(!install_path_mismatch(None, Some(Path::new(r"D:\Kairos"))));
     }
 
     #[test]
     fn installer_cli_args_appends_unquoted_d_flag_for_safe_relocated_paths() {
         let temp = Path::new(r"C:\Users\alice\AppData\Local\Temp");
         let lad = Path::new(r"C:\Users\alice\AppData\Local");
-        let (base, d_arg) = installer_cli_args(Some(Path::new(r"C:\Strata\My App\")), Some(temp), Some(lad));
+        let (base, d_arg) = installer_cli_args(Some(Path::new(r"C:\Kairos\My App\")), Some(temp), Some(lad));
         assert_eq!(base, vec!["/P", "/R", "/UPDATE"]);
-        assert_eq!(d_arg.as_deref(), Some(r"/D=C:\Strata\My App"));
+        assert_eq!(d_arg.as_deref(), Some(r"/D=C:\Kairos\My App"));
 
-        // Temp folder, %LOCALAPPDATA%\Strata (user data), and paths with quotes are rejected.
+        // Temp folder, %LOCALAPPDATA%\Kairos (user data), and paths with quotes are rejected.
         assert_eq!(installer_cli_args(Some(Path::new(r"C:\Users\alice\AppData\Local\Temp\test")), Some(temp), Some(lad)).1, None);
-        assert_eq!(installer_cli_args(Some(Path::new(r"C:\Users\alice\AppData\Local\Strata")), Some(temp), Some(lad)).1, None);
+        assert_eq!(installer_cli_args(Some(Path::new(r"C:\Users\alice\AppData\Local\Kairos")), Some(temp), Some(lad)).1, None);
         assert_eq!(installer_cli_args(Some(Path::new(r#"C:\Bad"Dir"#)), Some(temp), Some(lad)).1, None);
     }
 
     #[test]
     fn custom_profile_env_vars_detects_active_launcher_overrides() {
-        std::env::set_var("STRATA_MODELS_DIR", r"C:\Strata\Models");
+        std::env::set_var("STRATA_MODELS_DIR", r"C:\Kairos\Models");
         let vars = custom_profile_env_vars();
         assert!(vars.iter().any(|v| v == "STRATA_MODELS_DIR"), "{vars:?}");
         std::env::remove_var("STRATA_MODELS_DIR");
