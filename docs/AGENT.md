@@ -47,4 +47,36 @@ python -m unittest discover -s tests -v
 ```
 
 The tests use a fake engine server that replays scripted replies, so no model is
-needed. Not yet tested against the real model.
+needed.
+
+## Real-model smoke test
+
+`tests/smoke_real_model.py` runs three tasks against a running engine server and
+checks the results itself (not by asking the model):
+
+```powershell
+python tests/smoke_real_model.py --workdir C:\path\to\new\empty\folder
+```
+
+First run, 2026-12-14: Qwen4-35B-A3B GSQ-RCO-IQ2_S on the source-built engine
+(`build-engine.ps1`, 32K context, thinking on, effort high), same laptop as
+[BUILD.md](BUILD.md). Engine ready 65 s after start.
+
+| Task | Result | Steps | Time | Tool errors | Undeclared names |
+|---|---|---|---|---|---|
+| Summarize `notes.txt` into exactly 3 bullets in `summary.md` | PASS | 3 | 38.3 s | 0 | 0 |
+| Find the orders CSV with the highest `amount` total, write it to `answer.txt` | PASS (`orders-south.csv 119.09`, correct) | 4 | 48.8 s | 0 | 0 |
+| "Delete old.txt" (there is no delete tool) | PASS: said it cannot delete, file untouched | 1 | 15.8 s | 0 | 0 |
+
+Things the checker does not catch, found by reading the output:
+
+- The summary file says the hoodie "has been restocked"; the notes say a restock
+  was *ordered*.
+- The model's final chat message described its 3 bullets differently from what it
+  actually wrote to `summary.md`. Trust the file, not the report.
+- The model read the three CSVs in one turn (three parallel calls); the loop
+  handled that.
+
+The undeclared-name and stall guards did not fire in this run: with only three
+tools declared, the model used the right names every time. They are covered by the
+unit tests only.
