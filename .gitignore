@@ -19,3 +19,4 @@ venv/
 *.pem
 secrets/
 target/
+app/host/dist/
