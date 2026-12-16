@@ -62,6 +62,16 @@ const inside = (platform, child, parent) => {
 };
 const insideReal = (real, value) => real.folders.find(folder => inside(real.platform, value, folder)) ?? null;
 
+/**
+ * A folder Windows named as the account's own, or null when it is inside a moved user folder: Windows answers from the moved USERPROFILE as soon as
+ * the folder exists there, and a sandbox's own folder must not be taken for the real one.
+ */
+export function accountsOwn(env, real, folder) {
+  const user = env.USERPROFILE || env.HOME;
+  return folder && user && norm(real.platform, user) !== norm(real.platform, real.home) && inside(real.platform, folder, user) ? null : folder ?? null;
+}
+export const accountsOwnFolders = (env, real, known) => known && { appData: accountsOwn(env, real, known.appData), localAppData: accountsOwn(env, real, known.localAppData) };
+
 /** True when the process runs with a relocated profile: a sandbox, a QA run or a test, or STRATA_SANDBOX=1. */
 export function isRelocated(env, real) {
   if (TRUE.has(String(env.STRATA_SANDBOX ?? '').trim().toLowerCase())) return true;
@@ -120,13 +130,11 @@ export function applySandboxLayout(env = process.env, real = null, options = {})
     /* #7768: APPDATA / LOCALAPPDATA that differ from <home>\AppData\... may be the account's own redirected folders: ask Windows before calling this a sandbox. */
     let known = null;
     if (first.platform === 'win32') {
-      try { known = (options.knownFolders ?? windowsKnownFolders)(); } catch { known = null; }
+      try { known = accountsOwnFolders(env, first, (options.knownFolders ?? windowsKnownFolders)()); } catch { known = null; }
       if (known && !isRelocated(env, realProfile({ home: first.home, known }))) return { relocated: false, base: null, derived: {}, folders: {}, problems: [] };
     }
     let docs; try { docs = (options.realDocuments ?? (() => documentsFolder({ env: {}, home: first.home })))(); } catch { docs = undefined; }   // the account's own home, not the relocated $HOME
-    // Windows answers from the moved USERPROFILE once its Documents folder exists: that is the sandbox's folder, not the account's
-    const user = env.USERPROFILE || env.HOME;
-    if (docs && user && norm(first.platform, user) !== norm(first.platform, first.home) && inside(first.platform, docs, user)) docs = undefined;
+    docs = accountsOwn(env, first, docs) ?? undefined;
     real = realProfile({ documents: docs, known });
   }
   const layout = sandboxLayout(env, real, options);

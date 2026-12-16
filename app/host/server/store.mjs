@@ -1,4 +1,5 @@
-import './sandbox-start.mjs';    // before the state folder is chosen below
+import './sandbox-start.mjs';
+import { KAIROS_SET } from './kairos-set.mjs';    // before the state folder is chosen below
 import { migrateSetup } from './setup.mjs';
 /** Tiny persisted state for the host: one JSON file under STRATA_HOME. */
 import { accessSync, constants, mkdirSync, readFileSync, writeFileSync, existsSync, realpathSync, readdirSync, statSync, statfsSync, symlinkSync } from 'node:fs';
@@ -105,6 +106,8 @@ export function nativeDataDirectory(input) {
   if(realpathSync(nativeModels)!==root&&!(a.ino&&a.ino===b.ino&&a.dev===b.dev))throw new Error('The model folder conflicts with another library. Choose a different folder.');
   return data;
  }
+ // Kairos's own default is set through STRATA_MODELS_DIR too, but it is a default and not a library the person chose: the data folder is the one above it.
+ if(KAIROS_SET.has('STRATA_MODELS_DIR')&&root===realpathSync(process.env.STRATA_MODELS_DIR)){const above=dirname(root);alignModels(above,root);return above;}
  if(process.env.STRATA_MODELS_DIR||!existsSync(DEFAULT_MODELS_DIRECTORY)||root!==realpathSync(DEFAULT_MODELS_DIRECTORY))return input;
  const data=dirname(root);
  // `models` and `Models` are one folder on Windows and macOS; where they are not (Linux) a link makes them one, and where no link can be made (exFAT, a share) models go in `models`.

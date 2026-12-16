@@ -9,7 +9,8 @@
  */
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { isRelocated, realProfile, windowsKnownFolders } from './sandbox-layout.mjs';
+import { KAIROS_SET } from './kairos-set.mjs';
+import { accountsOwnFolders, isRelocated, realProfile, windowsKnownFolders } from './sandbox-layout.mjs';
 
 /**
  * False for a normal start. For a start with a moved profile (a sandbox, a QA run, a test: the rule of sandbox-layout.mjs), which of its
@@ -21,7 +22,7 @@ export function relocatedStart(env = process.env, { real = realProfile(), knownF
   const win = real.platform === 'win32';
   let known = null;
   if (win) {
-    try { known = knownFolders(); } catch { /* treated as a sandbox: the safe answer */ }
+    try { known = accountsOwnFolders(env, real, knownFolders()); } catch { /* treated as a sandbox: the safe answer */ }
     if (known && !isRelocated(env, { ...real, known })) return false;
   }
   const moved = (...names) => names.some(name => env[name] && isRelocated({ [name]: env[name] }, { ...real, known }));
@@ -66,5 +67,4 @@ export function applyKairosDefaults(env = process.env, ...rest) {
   return set;
 }
 
-/** The names this start filled in itself. */
-export const KAIROS_SET = new Set(applyKairosDefaults(process.env, homedir(), process.platform, relocatedStart()));
+for (const name of applyKairosDefaults(process.env, homedir(), process.platform, relocatedStart())) KAIROS_SET.add(name);

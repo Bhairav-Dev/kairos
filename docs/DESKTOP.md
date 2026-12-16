@@ -29,6 +29,22 @@ Big files become hard links, so 46 GB of model takes no extra space, and removin
 working. Strata's own files are only read. Run only one of the two apps with a model loaded at a time: both want the same
 graphics card.
 
+## Add another build of the model
+
+```powershell
+python scripts\fetch-model.py --help                    # downloads a build in several lanes and checks its SHA-256
+pwsh -File scripts\prepare-model.ps1 -Model UD-Q6_K_XL   # about 5 minutes and 32.5 GB; does not load the model
+```
+
+`prepare-model.ps1` uses only files that are already in `KairosData\models`: its web access is closed. The build then shows in
+Kairos > Models. `python tests\compare_models.py` runs the same six jobs on two builds and reports them side by side.
+
+## Tests
+
+`npm test` in `app/host` (about 12 minutes), `cargo test` in `app/desktop/src-tauri`. The files that start the server run one at a
+time, each with a limit of 5 minutes. One test, "new hosts create the default", fails when the run is started by the Claude app: Windows does
+not let that app's processes make a folder through a junction. It also fails there for upstream Strata.
+
 ## Where things live
 
 | What | Folder |

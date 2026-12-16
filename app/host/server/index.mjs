@@ -4,7 +4,7 @@ import './sandbox-start.mjs';    // first: a start with a relocated profile (a s
 import { engineProgressMark } from './agent/engine-progress.mjs';
 import { helperLimitMin } from './agent/children.mjs';
 import './system-ca.mjs';        // #3722: the operating system's certificates, before any HTTPS request
-import { KAIROS_SET } from './kairos-env.mjs';
+import { KAIROS_SET } from './kairos-set.mjs';
 import { createCloudflare } from './cloudflare.mjs';
 import { createConnectorInstaller } from './cloudflared-install.mjs';
 import { findRunningConnector } from './cloudflared-find.mjs';

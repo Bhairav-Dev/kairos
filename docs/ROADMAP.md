@@ -87,6 +87,8 @@ upstream). **Its licence is research-only, so not for a shop.** Find a model who
 
 - **Everyday:** Qwen4-35B-A3B, the only open Qwen 4 model so far (Qwen4-Max is online only). Try its IQ3_XXS size (15.5 GB, 2.1 GB
   more than today's IQ2_S): its makers report the full model's average score, against 95.3% for IQ2_S.
+- **Being compared:** the same model at UD-Q6_K_XL, the closest to the original that fits this machine (97.83% same top choice as the
+  full-precision model, by its maker's figures). Prepared, not run yet. It wants about 45 GB of free memory.
 - **Heavy jobs:** Qwen3.8-Flash-Next Q2_0 (125B, 6B active), already downloaded on this machine. Slower; needs about 44 GB of
   free memory. The owner has tested it and wants it kept as an option. Licence: fine for a shop, but selling an AI assistant
   with it inside needs Qwen's permission.

@@ -1,7 +1,8 @@
 /** Kairos keeps its own folders and never finds an installed Strata's Control or Harness. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { applyKairosDefaults, kairosDefaults, relocatedStart } from '../server/kairos-env.mjs';
@@ -93,6 +94,24 @@ test('an installed Strata next to Kairos is not found', () => {
   assert.equal(findControl({ env, platform: 'win32', hostDir: join(home, 'host') }), null);
   const harness = resolveHarness({ env, componentsDir: env.STRATA_COMPONENTS_DIR });
   assert.equal(harness.ok, false);
+});
+
+test('the engine tools get KairosData as their data folder, so a model goes to KairosData\\Models and not one folder deeper', () => {
+  const { home, env } = profile();
+  const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('STRATA_')));   // this file's own import set them
+  const run = extra => {
+    const result = spawnSync(process.execPath, ['--input-type=module', '-e',
+      "await import('./server/kairos-env.mjs'); const s = await import('./server/store.mjs'); console.log(JSON.stringify([s.MODELS_DIR, s.nativeDataDirectory(s.MODELS_DIR)]));"],
+    { cwd: resolve(import.meta.dirname, '..'), encoding: 'utf8', windowsHide: true, env: { ...inherited, ...env, HOME: home, ...extra } });
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout.trim().split('\n').at(-1)).map(p => p.toLowerCase());
+  };
+  const data = realpathSync(home).toLowerCase() + '\\documents\\kairosdata';
+  const [models, root] = run({});
+  assert.equal(realpathSync(models).toLowerCase(), data + '\\models');
+  assert.equal(root, data);
+  const own = join(home, 'my-models'); mkdirSync(own);
+  assert.equal(run({ STRATA_MODELS_DIR: own })[1], own.toLowerCase(), 'a folder the person chose is used as it is');
 });
 
 test('index.mjs applies the defaults before anything else', () => {
