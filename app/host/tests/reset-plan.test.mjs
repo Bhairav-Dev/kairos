@@ -24,7 +24,7 @@ test('the dialog text for a real plan has plain names only: no internal key, no 
   assert.doesNotMatch(t, FORBIDDEN);
   assert.match(t, /Choices the app saved for this model/);
   assert.match(t, /Your choices for: Drafting, Reasoning level/);
-  assert.match(t, /Settings an older version of Strata added/);
+  assert.match(t, /Settings an older version of Kairos added/);
   assert.match(t, /Kept: your model files, prepared files, draft layers, picture readers, the engine and the app's own preferences\./);
   assert.doesNotMatch(t, /strata-qwen4|\.bat|\.json/, 'file names are not shown either');
 });

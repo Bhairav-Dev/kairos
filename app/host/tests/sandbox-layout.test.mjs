@@ -14,9 +14,11 @@ const linux = realProfile({ platform: 'linux', home: '/home/real' });
 const sandboxCmd = { LOCALAPPDATA: 'C:\\Work\\sb\\local', APPDATA: 'C:\\Work\\sb\\roaming', STRATA_DATA_DIR: 'C:\\Work\\sb\\data', STRATA_COMPONENTS_DIR: 'C:\\Work\\sb\\comp', USERPROFILE: 'C:\\Users\\Real' };
 const winDocs = { documents: () => 'C:\\Users\\Real\\OneDrive\\Documents' };        // what the system says (Windows ignores the environment for it)
 
-test('the real Strata folders are the account\'s own, Documents as the system names it', () => {
+test('the real Strata and Kairos folders are the account\'s own, Documents as the system names it', () => {
   assert.deepEqual(win.folders.map(f => f.toLowerCase()), ['c:\\users\\real\\.strata', 'c:\\users\\real\\appdata\\local\\strata', 'c:\\users\\real\\appdata\\roaming\\strata',
-    'c:\\users\\real\\onedrive\\documents\\strata', 'c:\\users\\real\\documents\\strata']);
+    'c:\\users\\real\\onedrive\\documents\\strata', 'c:\\users\\real\\documents\\strata',
+    'c:\\users\\real\\.kairos', 'c:\\users\\real\\appdata\\local\\kairos', 'c:\\users\\real\\appdata\\roaming\\kairos',
+    'c:\\users\\real\\onedrive\\documents\\kairosdata', 'c:\\users\\real\\documents\\kairosdata']);
   assert.ok(linux.folders.includes('/home/real/.strata') && linux.folders.includes('/home/real/Documents/Strata'));
 });
 

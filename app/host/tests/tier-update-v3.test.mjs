@@ -150,7 +150,7 @@ test('a Control without the command says so plainly instead of failing oddly', a
     await f.native.refresh(true);
     const job = await finish(f.native, f.native.operation('update-model', { model: 'qwen4-35b-a3b-compact' }).id);
     assert.equal(job.state, 'error');
-    assert.match(job.error, /needs the installed Strata app/);
+    assert.match(job.error, /needs the installed Kairos app/);
   } finally { await f.native.close(); f.cleanup(); }
 });
 

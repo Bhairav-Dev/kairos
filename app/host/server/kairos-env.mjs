@@ -9,16 +9,43 @@
  */
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { isRelocated, realProfile, windowsKnownFolders } from './sandbox-layout.mjs';
 
-/** The folders Kairos uses by default, as the STRATA_* variables the host already understands. */
-export function kairosDefaults(env = process.env, home = homedir(), platform = process.platform) {
+/**
+ * False for a normal start. For a start with a moved profile (a sandbox, a QA run, a test: the rule of sandbox-layout.mjs), which of its
+ * folders were moved: { home, local, roaming }. Windows is asked for its own AppData folders only when something differs, because an account
+ * can have them redirected.
+ */
+export function relocatedStart(env = process.env, { real = realProfile(), knownFolders = windowsKnownFolders } = {}) {
+  if (!isRelocated(env, real)) return false;
+  const win = real.platform === 'win32';
+  let known = null;
+  if (win) {
+    try { known = knownFolders(); } catch { /* treated as a sandbox: the safe answer */ }
+    if (known && !isRelocated(env, { ...real, known })) return false;
+  }
+  const moved = (...names) => names.some(name => env[name] && isRelocated({ [name]: env[name] }, { ...real, known }));
+  return { home: moved('USERPROFILE', 'HOME'), local: moved('LOCALAPPDATA', 'XDG_DATA_HOME'), roaming: moved('APPDATA', 'XDG_CONFIG_HOME') };
+}
+
+/**
+ * The folders Kairos uses by default, as the STRATA_* variables the host already understands. `relocated` is relocatedStart's answer: a folder
+ * that was not moved then goes inside one that was, so nothing is left in the real profile.
+ */
+export function kairosDefaults(env = process.env, home = homedir(), platform = process.platform, relocated = false) {
   const win = platform === 'win32';
-  const local = win ? (env.LOCALAPPDATA || join(home, 'AppData', 'Local')) : (env.XDG_DATA_HOME || join(home, '.local', 'share'));
-  const roaming = win ? (env.APPDATA || join(home, 'AppData', 'Roaming')) : (env.XDG_CONFIG_HOME || join(home, '.config'));
-  const data = join(local, win ? 'Kairos' : 'kairos');
-  const documents = join(env.USERPROFILE || home, 'Documents', 'KairosData');   // not Documents\Kairos: that is where the source is cloned
+  const user = env.USERPROFILE || home;
+  const localOf = base => (win ? join(base, 'AppData', 'Local') : join(base, '.local', 'share'));
+  const roamingOf = base => (win ? join(base, 'AppData', 'Roaming') : join(base, '.config'));
+  let local = (win ? env.LOCALAPPDATA : env.XDG_DATA_HOME) || localOf(home);
+  let roaming = (win ? env.APPDATA : env.XDG_CONFIG_HOME) || roamingOf(home);
+  if (relocated && !relocated.local && relocated.home) local = localOf(user);
+  if (relocated && !relocated.roaming) roaming = relocated.home ? roamingOf(user) : local;
+  const data = (relocated && env.STRATA_DATA_DIR) || join(local, win ? 'Kairos' : 'kairos');
+  const inData = relocated && !relocated.home;                                  // the user folder is still the real one
+  const documents = join(env.STRATA_DOCUMENTS_DIR || join(inData ? data : user, 'Documents'), 'KairosData');   // not Documents\Kairos: that is where the source is cloned
   return {
-    STRATA_HOME: join(env.USERPROFILE || home, '.kairos'),
+    STRATA_HOME: inData ? join(data, 'host') : join(user, '.kairos'),
     STRATA_DATA_DIR: data,
     STRATA_COMPONENTS_DIR: join(data, 'components'),
     STRATA_TUNE_DIR: join(data, 'tuning'),
@@ -39,4 +66,5 @@ export function applyKairosDefaults(env = process.env, ...rest) {
   return set;
 }
 
-applyKairosDefaults();
+/** The names this start filled in itself. */
+export const KAIROS_SET = new Set(applyKairosDefaults(process.env, homedir(), process.platform, relocatedStart()));

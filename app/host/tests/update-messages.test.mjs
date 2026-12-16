@@ -10,7 +10,7 @@ Object.assign(moved, { exitCode: 6 });
 
 test('an engine that could not be put in place says so and does not blame the download', () => {
   const plain = plainUpdateError(moved);
-  assert.match(plain.message, /downloaded and checked, but Windows or a security program would not let Strata put it in place/);
+  assert.match(plain.message, /downloaded and checked, but Windows or a security program would not let Kairos put it in place/);
   assert.match(plain.message, /Wait a minute, then press Update engine in Settings/);
   assert.doesNotMatch(plain.message, /PermissionError|C:\\|exit|\.s\\/);
   assert.equal(plain.details, moved.message);

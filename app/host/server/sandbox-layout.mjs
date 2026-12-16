@@ -19,10 +19,12 @@ import { documentsFolder } from './model-directory-default.mjs';
 import { utf8Script } from './powershell-utf8.mjs';
 
 /** Windows: the Roaming and Local AppData folders as the SYSTEM names them. A folder redirected to another drive (a corporate Known Folder redirect, #7768) is not under <home>\AppData, and it is the account's own, not a sandbox's. */
+let askedWindows = null;       // the answer does not change while the process runs, and asking starts a PowerShell
 export function windowsKnownFolders() {
+  if (askedWindows) return askedWindows;
   const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', utf8Script("[Environment]::GetFolderPath('ApplicationData'); [Environment]::GetFolderPath('LocalApplicationData')")], { encoding: 'utf8', timeout: 5000, windowsHide: true });
   const [appData, localAppData] = out.split(/\r?\n/).map(s => s.trim());
-  return { appData: win32.isAbsolute(appData ?? '') ? appData : null, localAppData: win32.isAbsolute(localAppData ?? '') ? localAppData : null };
+  return askedWindows = { appData: win32.isAbsolute(appData ?? '') ? appData : null, localAppData: win32.isAbsolute(localAppData ?? '') ? localAppData : null };
 }
 
 const TRUE = new Set(['1', 'true', 'yes', 'on']);
@@ -42,6 +44,11 @@ export function realProfile({ platform = process.platform, home = (() => { try {
   const docs = documents ?? standard;
   folders.push(p.join(docs, 'Strata'));
   if (docs !== standard) folders.push(p.join(standard, 'Strata'));
+  // Kairos's own folders (kairos-env.mjs), guarded the same way as Strata's
+  for (const folder of [...folders]) {
+    const name = p.basename(folder), kairos = { '.strata': '.kairos', strata: 'kairos', Strata: 'Kairos' }[name];
+    folders.push(p.join(p.dirname(folder), p.dirname(folder) === docs || p.dirname(folder) === standard ? 'KairosData' : kairos));
+  }
   return { platform, home, documents: docs, folders, known };
 }
 
@@ -97,7 +104,7 @@ export function sandboxLayout(env = process.env, real = realProfile(), { documen
   const problems = [];
   for (const [name, value] of Object.entries(folders)) {
     const hit = insideReal(real, value);
-    if (hit) problems.push(`${name}=${value} is inside the real Kairos folder ${hit}`);
+    if (hit) problems.push(`${name}=${value} is inside the real ${/strata$/i.test(hit) ? 'Strata' : 'Kairos'} folder ${hit}`);
   }
   return { relocated: true, base, derived, folders, problems };
 }

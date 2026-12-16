@@ -692,7 +692,7 @@ mod tests {
     fn install_path_mismatch_normalizes_case_slashes_and_verbatim_prefix() {
         assert!(!install_path_mismatch(
             Some(Path::new(r"\\?\C:\Kairos\App\")),
-            Some(Path::new(r#""c:/strata/app""#))
+            Some(Path::new(r#""c:/kairos/app""#))
         ));
         assert!(install_path_mismatch(
             Some(Path::new(r"C:\Kairos\App")),

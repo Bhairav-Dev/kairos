@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /** Enumerate test files explicitly so npm test works without shell glob expansion. */
-import {readdirSync} from 'node:fs';
+import {readFileSync,readdirSync} from 'node:fs';
 import {spawn} from 'node:child_process';
 import {resolve} from 'node:path';
 const root=resolve(import.meta.dirname,'..');
@@ -20,18 +20,29 @@ const env={...process.env,KAIROS_STRATA_UPDATES:'1',HOME:home,USERPROFILE:home,S
    that a test starts cannot load Get-Acl / Get-FileHash from them: keep only the folders that are not PowerShell 7's. */
 if(process.platform==='win32'&&env.PSModulePath){const ps7=p=>{const l=p.toLowerCase().replace(/\//g,'\\');return l.includes('\\powershell\\')&&!l.includes('\\windowspowershell\\');};env.PSModulePath=env.PSModulePath.split(';').filter(p=>p&&!ps7(p)).join(';');}
 /* A test that never finishes fails after STRATA_TEST_TIMEOUT_MS (default 10 minutes) instead of holding the whole run for ever; extra arguments (a reporter, --test-name-pattern) go to node --test. */
-/* Kairos has no copy of Strata's Terminal (terminal/ at the repository root). Tests that compare the app with its files are left out, and said so. */
+/* Some tests compare the app with the Terminal's files (terminal/ at the repository root). Where that folder is missing they are left out, and said so. */
 const terminal=resolve(root,'../../terminal');
 const needsTerminal=['tests/computer-use-reserve.test.mjs','tests/gpu-roles.test.mjs'];
 const needsTerminalNames=['the drafter memory figures in the app are the ones strata_control','(b) the Terminal and the app hold the same words','no French string keeps a plain space before',
   'every German string addresses the reader as Sie','A19: a tuning measured on an older engine says so',"the app's fit word is Control's"];
 const skips=[];
 if(!existsSync(terminal)){
- for(const name of needsTerminal)files.splice(files.indexOf(name),1);
+ for(const name of needsTerminal)if(files.includes(name))files.splice(files.indexOf(name),1);
  for(const name of needsTerminalNames)skips.push(`--test-skip-pattern=${name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}`);
  console.log(`Left out (they read Strata's Terminal, which is not in this repository): ${needsTerminal.length} files and ${needsTerminalNames.length} tests.`);
 }
 const timeout=Number(process.env.STRATA_TEST_TIMEOUT_MS)||600000;
-const child=spawn(process.execPath,['--test',`--test-timeout=${timeout}`,...skips,...process.argv.slice(2),...files],{cwd:root,stdio:'inherit',env});
-child.on('error',error=>{console.error(error.message);process.exitCode=1;});
-child.on('exit',(code,signal)=>{process.exitCode=code??(signal?1:0);});
+/* Some files start the real host, which takes 4 to 6 seconds each time (it asks Windows about the hardware). Several at once run past their own start limits or
+   never finish, so they run one file at a time, after the others. */
+const startsHost=name=>{const text=readFileSync(resolve(root,name),'utf8');return /\b(?:spawn(?:Sync)?|fork)\(/.test(text)&&text.includes('index.mjs');};
+const hostFiles=files.filter(startsHost),others=files.filter(name=>!hostFiles.includes(name));
+const run=(list,extra=[])=>new Promise(done=>{
+ if(!list.length)return done(0);
+ const child=spawn(process.execPath,['--test',`--test-timeout=${timeout}`,...skips,...process.argv.slice(2),...extra,...list],{cwd:root,stdio:'inherit',env});
+ child.on('error',error=>{console.error(error.message);done(1);});
+ child.on('exit',(code,signal)=>done(code??(signal?1:0)));
+});
+const first=await run(others);
+if(hostFiles.length)console.log(`Now the ${hostFiles.length} files that start the host, one at a time.`);
+const second=await run(hostFiles,['--test-concurrency=1']);
+process.exitCode=first||second;

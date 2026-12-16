@@ -1,4 +1,4 @@
-import { APP_NAME } from './brand';
+import { APP_NAME } from './brand.ts';
 /**
  * The version the person sees as "Strata". It is the DESKTOP APP's version (0.2.3), not that of Strata Control, the tools the app runs
  * (0.1.45, the version of the Terminal). Showing Control's number as "Strata" made a tester report "Strata 0.1.45" for the 0.2.3 app.

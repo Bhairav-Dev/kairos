@@ -4,6 +4,7 @@ import './sandbox-start.mjs';    // first: a start with a relocated profile (a s
 import { engineProgressMark } from './agent/engine-progress.mjs';
 import { helperLimitMin } from './agent/children.mjs';
 import './system-ca.mjs';        // #3722: the operating system's certificates, before any HTTPS request
+import { KAIROS_SET } from './kairos-env.mjs';
 import { createCloudflare } from './cloudflare.mjs';
 import { createConnectorInstaller } from './cloudflared-install.mjs';
 import { findRunningConnector } from './cloudflared-find.mjs';
@@ -125,9 +126,14 @@ const PORT = Number(process.env.STRATA_PORT ?? 8791);
 const HOST = process.env.STRATA_BIND ?? '127.0.0.1';
 /* The folder chats work in when nothing else is chosen. It is never the app's own folder (the host is started inside its install
    directory, so `process.cwd()` was "host" in the sidebar and the agent could read and write the app): the person's own
-   Documents\Strata\Workspace (the models folder is next to it, not in it), created on first use, unless STRATA_WORKSPACE names one. */
+   Documents\KairosData\Workspace (the models folder is next to it, not in it), created on first use, unless STRATA_WORKSPACE names one. */
 function defaultWorkspace() {
-  if (process.env.STRATA_WORKSPACE) return resolve(process.env.STRATA_WORKSPACE);
+  if (process.env.STRATA_WORKSPACE) {
+    const chosen = resolve(process.env.STRATA_WORKSPACE);
+    // Kairos's own default (kairos-env.mjs) is made on first use; a folder somebody else named is left as it is
+    if (KAIROS_SET.has('STRATA_WORKSPACE')) { try { mkdirSync(chosen, { recursive: true }); } catch { /* the chat says it when the folder cannot be used */ } }
+    return chosen;
+  }
   const user = process.env.USERPROFILE ?? process.env.HOME ?? homedir();
   for (const base of workspaceBases(user)) {                // #3749: the Documents folder the models folder uses
     const dir = join(base, 'Strata', 'Workspace');
@@ -136,7 +142,7 @@ function defaultWorkspace() {
   return user;
 }
 const WORKSPACE = defaultWorkspace();
-const WORKSPACE_NAME = process.env.STRATA_WORKSPACE ? basename(WORKSPACE) : 'Strata';
+const WORKSPACE_NAME = process.env.STRATA_WORKSPACE && !KAIROS_SET.has('STRATA_WORKSPACE') ? basename(WORKSPACE) : 'Kairos';
 /** True for the app's own install/source folder or anything inside it. */
 const insideApp = path => { const rel = relative(ROOT, resolve(path)); return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel)); };
 

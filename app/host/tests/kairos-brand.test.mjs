@@ -12,7 +12,7 @@ const read = path => readFileSync(resolve(root, path), 'utf8');
 
 const bundled = await build({ entryPoints: [resolve(root, 'src/lib/i18n.ts')], bundle: true, write: false, format: 'esm', loader: { '.json': 'json' }, logLevel: 'silent' });
 const { tr, setTranslationLanguage } = await import(`data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].text).toString('base64')}`);
-const plain = brandStrings().filter(s => !/\{\d+\}/.test(s) && !/Strata (?:engine|Control)\b/.test(s));
+const plain = brandStrings().filter(s => !/\{\d+\}/.test(s) && !/Strata(?: (?:engine|Control)|[’']s (?:version|own conversion))\b/.test(s));
 
 test('the generated list of interface strings is up to date', () => {
   execFileSync(process.execPath, ['scripts/make-brand-strings.mjs', '--check'], { cwd: root });
@@ -25,6 +25,10 @@ test('interface strings say Kairos', () => {
 
 test('the Strata engine keeps its name', () => {
   assert.match(tr('This Strata engine has no code for the graphics card it tried to use.'), /Strata engine/);
+});
+
+test('a model file that Strata made keeps Strata\'s name', () => {
+  assert.equal(tr('NVFP4 (Strata’s version)'), 'NVFP4 (Strata’s version)');
 });
 
 test('text a person or a model wrote is left alone', () => {

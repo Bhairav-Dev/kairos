@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { applyKairosDefaults, kairosDefaults } from '../server/kairos-env.mjs';
+import { applyKairosDefaults, kairosDefaults, relocatedStart } from '../server/kairos-env.mjs';
+import { realProfile, sandboxLayout } from '../server/sandbox-layout.mjs';
 import { findControl } from '../server/control-runtime.mjs';
 import { resolveHarness } from '../server/agent/harness-runtime.mjs';
 
@@ -21,6 +22,40 @@ test('every default folder is Kairos\'s own, none is Strata\'s', () => {
   }
   assert.equal(defaults.STRATA_HOME, join(home, '.kairos'));
   assert.equal(defaults.STRATA_COMPONENTS_DIR, join(home, 'AppData', 'Local', 'Kairos', 'components'));
+});
+
+test('a start with only its AppData moved (a sandbox, a test) keeps every folder out of the real profile', () => {
+  const real = realProfile({ platform: 'win32', home: 'C:\\Users\\owner', documents: 'C:\\Users\\owner\\Documents' });
+  const env = { USERPROFILE: real.home, LOCALAPPDATA: 'T:\\box\\Local', APPDATA: 'T:\\box\\Roaming' };
+  const known = { appData: 'C:\\Users\\owner\\AppData\\Roaming', localAppData: 'C:\\Users\\owner\\AppData\\Local' };
+  const relocated = relocatedStart(env, { real, knownFolders: () => known });
+  assert.deepEqual(relocated, { home: false, local: true, roaming: true });
+  for (const [name, value] of Object.entries(kairosDefaults(env, real.home, 'win32', relocated))) {
+    if (name !== 'STRATA_PORT') assert.match(value, /^T:\\box\\/, `${name} is outside the sandbox: ${value}`);
+  }
+});
+
+test('a start with only its user folder moved keeps every folder out of the real profile too', () => {
+  const real = realProfile({ platform: 'win32', home: 'C:\\Users\\owner', documents: 'C:\\Users\\owner\\Documents' });
+  const env = { USERPROFILE: 'T:\\box\\user', LOCALAPPDATA: 'C:\\Users\\owner\\AppData\\Local', APPDATA: 'C:\\Users\\owner\\AppData\\Roaming' };
+  const defaults = kairosDefaults(env, 'T:\\box\\user', 'win32', relocatedStart(env, { real, knownFolders: () => null }));
+  for (const [name, value] of Object.entries(defaults)) if (name !== 'STRATA_PORT') assert.match(value, /^T:\\box\\user\\/, `${name} is outside the sandbox: ${value}`);
+  assert.equal(defaults.STRATA_WORKSPACE, 'T:\\box\\user\\Documents\\KairosData\\Workspace');
+});
+
+test('a normal start, and AppData that Windows itself redirects, are not a sandbox', () => {
+  const real = realProfile({ platform: 'win32', home: 'C:\\Users\\owner', documents: 'C:\\Users\\owner\\Documents' });
+  const normal = { USERPROFILE: real.home, LOCALAPPDATA: 'C:\\Users\\owner\\AppData\\Local', APPDATA: 'C:\\Users\\owner\\AppData\\Roaming' };
+  assert.equal(relocatedStart(normal, { real, knownFolders: () => { throw new Error('Windows is only asked when something differs'); } }), false);
+  const moved = { ...normal, LOCALAPPDATA: 'E:\\Local' };
+  assert.equal(relocatedStart(moved, { real, knownFolders: () => ({ appData: normal.APPDATA, localAppData: 'E:\\Local' }) }), false);
+});
+
+test('a sandbox that still points at the real Kairos folders is refused', () => {
+  const real = realProfile({ platform: 'win32', home: 'C:\\Users\\owner', documents: 'C:\\Users\\owner\\Documents' });
+  const env = { USERPROFILE: real.home, LOCALAPPDATA: 'T:\\box\\Local', APPDATA: 'T:\\box\\Roaming', STRATA_HOME: 'C:\\Users\\owner\\.kairos', STRATA_MODELS_DIR: 'C:\\Users\\owner\\Documents\\KairosData\\Models' };
+  const { problems } = sandboxLayout(env, real, { documents: () => real.documents });
+  assert.equal(problems.length, 2, problems.join('; '));
 });
 
 test('a value that is already set is kept', () => {

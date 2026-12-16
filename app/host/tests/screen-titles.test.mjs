@@ -13,7 +13,8 @@ test('every screen header title uses the chat title step, from one rule', () => 
   assert.match(rule[1], /font-size:\s*var\(--st-fs-md\)/);
   assert.match(liquid, /\.main__head \.main__title \{ font-weight: 600; \}/);
   const imports = [...read('src/main.tsx').matchAll(/import '\.\/styles\/([^']+)'/g)].map(m => m[1]);
-  assert.equal(imports.at(-1), 'liquid.css', 'liquid.css loads last, so no sheet after it can resize a title');
+  assert.deepEqual(imports.slice(-2), ['liquid.css', 'kairos-theme.css'], 'only Kairos\'s colours load after liquid.css');
+  assert.doesNotMatch(read('src/styles/kairos-theme.css'), /font-size|\bfont:/, 'and they cannot resize a title');
 });
 
 test('the chat title and the screen titles are the same size', () => {

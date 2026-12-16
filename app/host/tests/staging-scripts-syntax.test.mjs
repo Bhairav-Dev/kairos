@@ -31,7 +31,7 @@ for (const file of readdirSync(scripts).filter(f => f.endsWith('.sh'))) {
   });
 }
 
-for (const dir of [scripts, packaging]) {
+for (const dir of [scripts, packaging].filter(d => existsSync(d))) {   // Kairos has no tools/packaging of its own
   for (const file of readdirSync(dir).filter(f => f.endsWith('.py'))) {
     test(`python compile ${file}`, t => {
       const python = process.platform === 'win32' ? 'python' : 'python3';

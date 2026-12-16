@@ -4,7 +4,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import ts from 'typescript';
-import { createRequire } from 'node:module';
 import { readdir, readFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 import { build } from 'esbuild';
@@ -16,7 +15,10 @@ const load = async entry => {
 };
 const { imeKeys } = await load('src/lib/ime-keys.ts');
 const { createImeGuard, IME_COMMIT_WINDOW_MS } = await load('src/lib/ime-enter.ts');
-const page = createRequire(import.meta.url)(resolve(root, '../../terminal/serve/web/ime.js'));
+// run as the plain script it is: require() would follow whatever package.json sits in a folder above the checkout ("type": "module" there loads it empty)
+const pageModule = { exports: {} };
+new Function('module', await readFile(resolve(root, '../../terminal/serve/web/ime.js'), 'utf8')).call({}, pageModule);
+const page = pageModule.exports;
 
 // each engine's commit, then the person's own Enter (t: the event's timeStamp in ms)
 const key = (t, k, keyCode = 13, isComposing = false) => ({ type: 'keydown', t, key: k, keyCode, isComposing });
