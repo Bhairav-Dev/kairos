@@ -95,7 +95,7 @@ export function workingBrief(log, jobs = [], currentDirections = [], externalCha
   const focus = requested.size ? requested : referencedPaths(paths, inProgress.map(task => task.content));
   const focusedOutcomes = fileOutcomes.filter(outcome => focus.has(pathKey(outcome.target)));
   const rows = [
-    'Strata working state from this chat (historical evidence). Use it if the current request continues this work. Follow the current user request first.',
+    'Kairos working state from this chat (historical evidence). Use it if the current request continues this work. Follow the current user request first.',
     'Before changing a previously touched file, use read on its current contents. Use new file text to construct edits. Check whether an unfinished action already took effect before retrying it.',
   ];
   const add = (label, value) => {

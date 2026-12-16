@@ -34,7 +34,7 @@ export function createEngineStep({ control, signal = null, onChange = () => {} }
       } catch (error) {
         if (usable) {   // the check failed (feed down, signature, rejected package): said so, never "installed". The engine on disk stays in use; the model is ready.
           const plain = plainUpdateError(error, 'engine');
-          note = `Your model is ready. Strata could not check for a newer engine, so the engine you have stays in use. ${plain.next}`;
+          note = `Your model is ready. Kairos could not check for a newer engine, so the engine you have stays in use. ${plain.next}`;
           set({ state: 'failed', error: plain.headline, details: plain.details, retry: RETRY, message: note });
           return { ...part };
         }

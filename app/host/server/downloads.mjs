@@ -20,7 +20,7 @@ export function cleanPath(value, what = 'folder') {
 const VERIFY = new Set(['none', 'size', 'sha']);
 
 export function createDownloads({ control, newId = () => Math.random().toString(36).slice(2, 10) }) {
-  const need = () => { if (!control) throw new Error('This is part of the Strata app.'); return control; };
+  const need = () => { if (!control) throw new Error('This is part of the Kairos app.'); return control; };
   /* A check of the SHA-256 of every file reads tens of GB: it runs in the background and the page asks how far it is ("Verifying… 41%"). */
   const checks = new Map();
   return {

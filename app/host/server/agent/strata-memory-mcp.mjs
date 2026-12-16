@@ -94,7 +94,7 @@ function write(msg) {
 
 async function callHostTool(name, args) {
   if (!API_BASE || !TOKEN) {
-    throw new Error('Strata cognitive memory bridge is not configured on this host.');
+    throw new Error('Kairos cognitive memory bridge is not configured on this host.');
   }
   const response = await fetch(`${API_BASE}/call`, {
     method: 'POST',

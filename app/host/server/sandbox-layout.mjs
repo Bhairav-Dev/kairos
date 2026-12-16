@@ -97,7 +97,7 @@ export function sandboxLayout(env = process.env, real = realProfile(), { documen
   const problems = [];
   for (const [name, value] of Object.entries(folders)) {
     const hit = insideReal(real, value);
-    if (hit) problems.push(`${name}=${value} is inside the real Strata folder ${hit}`);
+    if (hit) problems.push(`${name}=${value} is inside the real Kairos folder ${hit}`);
   }
   return { relocated: true, base, derived, folders, problems };
 }
@@ -122,7 +122,7 @@ export function applySandboxLayout(env = process.env, real = null, options = {})
   const layout = sandboxLayout(env, real, options);
   if (!layout.relocated) return layout;
   if (layout.problems.length) {
-    throw new Error('Strata was started with a relocated profile (a sandbox), but its own folders would still be the real ones, so it did not start: '
+    throw new Error('Kairos was started with a relocated profile (a sandbox), but its own folders would still be the real ones, so it did not start: '
       + layout.problems.join('; ') + '. Pin STRATA_HOME and STRATA_DOCUMENTS_DIR (or STRATA_MODELS_DIR and STRATA_WORKSPACE), or STRATA_DATA_DIR, inside the sandbox.');
   }
   for (const [name, value] of Object.entries(layout.derived)) env[name] = value;

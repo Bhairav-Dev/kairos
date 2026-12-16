@@ -293,7 +293,7 @@ function executeCognitiveMemoryTool(name, args = {}, fallbackWorkspace = WORKSPA
     const formatted = results.map((r, idx) => `[#${idx + 1}] ${r.header} (score ${r.score})\n${r.snippet}`).join('\n\n---\n\n');
     return { text: `Found ${results.length} hybrid match(es) across ${stats.indexedFiles} indexed files:\n\n${formatted}` };
   }
-  throw new Error(`Unknown Strata memory tool: ${name}`);
+  throw new Error(`Unknown Kairos memory tool: ${name}`);
 }
 
 const agent = createAgentBridge({
@@ -582,7 +582,7 @@ const execFileAsync = promisify(execFile);
    What Strata puts in front of every conversation. Counted so the context
    breakdown can show where the window actually goes rather than reporting a
    single opaque total. */
-const SYSTEM_PROMPT = `You are Strata, a local inference assistant running entirely on this computer.
+const SYSTEM_PROMPT = `You are Kairos, a local inference assistant running entirely on this computer.
 Answer plainly and briefly. Use only tools actually offered to you. Ask for file content when no file tool is available.
 Say when you do not know. Never claim to have done something you have not done.`;
 
@@ -728,7 +728,7 @@ async function runRemoteTurn({ selection, message, history, images = [], thinkin
     const appliedSkills = selectSkills(skillState, message, workspaceId);
     entry = serving.open({ client: 'Strata chat', endpoint: connection.protocol === 'anthropic' ? '/messages' : connection.protocol === 'openai-responses' ? '/responses' : '/chat/completions', model: `${connection.name} · ${model.name}`, cancel: () => controller.abort(new DOMException('Cancelled by the user', 'AbortError')) });
     serving.mark(entry.id, { state: 'generating' });
-    const result = await modelProviders.stream({ selection, message: withSkills(skillState, message, workspaceId), history: historyWithSkills(skillState, history, workspaceId), images, thinking, signal: requestSignal, systemPrompt: ['You are Strata, a helpful assistant. Answer clearly. Do not claim to have read files or performed actions unless their results are included in the conversation.', userRules.promptBlock()].filter(Boolean).join('\n\n'), onFrame: frame => {
+    const result = await modelProviders.stream({ selection, message: withSkills(skillState, message, workspaceId), history: historyWithSkills(skillState, history, workspaceId), images, thinking, signal: requestSignal, systemPrompt: ['You are Kairos, a helpful assistant. Answer clearly. Do not claim to have read files or performed actions unless their results are included in the conversation.', userRules.promptBlock()].filter(Boolean).join('\n\n'), onFrame: frame => {
       if (frame.type === 'start') noteSkillUse(appliedSkills);
       if (frame.type === 'done') serving.mark(entry.id, { tokensIn: frame.tokensIn, tokensOut: frame.tokensOut, usageSource: frame.usageSource });
       onFrame({ ...frame, requestId: entry.id, model: model.name, contextMax: model.contextMax, remoteModel: true, ...(frame.type === 'start' ? { skills: appliedSkills.map(s => s.name) } : {}) });
@@ -1426,7 +1426,7 @@ async function api(req, res, path, method, url) {
    /* Diagnostics to a file: the engine messages the app kept, failed operations, and the tail of each model's server log under Control.
       Written to the user's Downloads folder (the window cannot save a download); the path is returned to show. */
    const NL=String.fromCharCode(10);
-   const lines=[`Strata diagnostics ${new Date().toISOString()}`,`Version ${native.state().version??'unknown'}`,'','== Engine messages =='];
+   const lines=[`Kairos diagnostics ${new Date().toISOString()}`,`Version ${native.state().version??'unknown'}`,'','== Engine messages =='];
    for(const l of native.logs())lines.push(`${l.at} ${l.instanceId}: ${l.line}`);
    lines.push('','== Operations ==');for(const j of native.state().jobs)lines.push(`${j.startedAt} ${j.kind} ${j.state}${j.error?`: ${j.error}`:''}${j.details?`${NL}  ${j.details}`:''}`);
    try{const logs=join(dirname(componentsDirectory()),'logs');const names=readdirSync(logs).filter(n=>/^desktop-.*\.log$/.test(n)).sort();const crash=names.filter(n=>n.startsWith('desktop-crash-')).slice(-3).reverse();const runs=names.filter(n=>!n.startsWith('desktop-crash-')).slice(-2).reverse();lines.push('',`== Desktop shell: window crash logs (${crash.length} newest) ==`);for(const n of crash)lines.push('',`-- ${n}`,readFileSync(join(logs,n),'utf8'));lines.push('',`== Desktop shell: last lines of the newest ${runs.length} run logs ==`);for(const n of runs)lines.push('',`-- ${n}`,...readFileSync(join(logs,n),'utf8').split(NL).slice(-300));}catch{/* no desktop logs (not the Linux app, or no crash) */}
@@ -1954,7 +1954,7 @@ async function api(req, res, path, method, url) {
         return json(res,200,runtimeModels.libraryState(models.library()));
       }
       // Strata's own engine only: 0.2.14 started a llama.cpp llama-server here (an imported GGUF, the starter list) in the real-engine mode
-      return error(res,409,'Strata runs models only on its own engine, so this model can\'t load here. Open Models and choose a model there, or use "Use a local GGUF…" for a file you already have.');
+      return error(res,409,'Kairos runs models only on its own engine, so this model can\'t load here. Open Models and choose a model there, or use "Use a local GGUF…" for a file you already have.');
     }
   }
 
@@ -2337,7 +2337,7 @@ async function api(req, res, path, method, url) {
   if (path === '/api/workspaces/pick' && method === 'POST') {
     try {
       const typed = await typedFolder((await readBody(req)).path, { isAbsolute });
-      const picked = typed ? { path: typed } : await chooseFolder('Choose a folder for Strata');
+      const picked = typed ? { path: typed } : await chooseFolder('Choose a folder for Kairos');
       if (picked.unavailable) {const u=chooserUnavailable(picked);return error(res,501,u.message,{code:u.code});};
       if (picked.cancelled) return json(res, 200, { cancelled: true });
       return json(res, 200, { path: picked.path });
@@ -2360,7 +2360,7 @@ async function api(req, res, path, method, url) {
   // the running assistant picks the new number up on its next message (it is part of the profile's signature).
   if (path === '/api/agent/context-optimizer' || path === '/api/agent/context-optimizer/test') {
     if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)) {
-      return error(res, 403, 'Open the local Strata app to manage Context Optimizer.');
+      return error(res, 403, 'Open the local Kairos app to manage Context Optimizer.');
     }
     if (path === '/api/agent/context-optimizer' && method === 'GET') return json(res, 200, optimizerSettings());
     if (method !== 'POST') return error(res, 405, 'Method not allowed.');
@@ -2430,7 +2430,7 @@ async function api(req, res, path, method, url) {
   }
   // Lift a pause nobody followed with an update (#7099). While "Update Strata" runs, the job itself resumes or keeps the pause when it ends.
   if (path === '/api/chat/resume-after-update' && method === 'POST') {
-    if (native.state().jobs.some(j => j.kind === 'update-strata' && j.state === 'running')) return error(res, 409, 'A Strata update is running. Agent work resumes when it ends, unless the app restarts.');
+    if (native.state().jobs.some(j => j.kind === 'update-strata' && j.state === 'running')) return error(res, 409, 'A Kairos update is running. Agent work resumes when it ends, unless the app restarts.');
     try { return json(res, 200, await agent.resumeAfterUpdate()); }
     catch (e) { return error(res, 500, e.message); }
   }
@@ -2682,7 +2682,7 @@ async function api(req, res, path, method, url) {
     const agentSkip = process.env.STRATA_AGENT === 'off' ? 'The agent is turned off (STRATA_AGENT=off).'
       : body.agent === false || body.tools === false || chatOnlyMode ? 'This chat runs without the agent.'
       : !chatId ? 'This request did not name a chat.'
-      : !(body.remoteModel || native.hasLive()) ? 'The agent needs a loaded Strata model or an API model.'
+      : !(body.remoteModel || native.hasLive()) ? 'The agent needs a loaded Kairos model or an API model.'
       : agentWindowNoteFor(body);
     if (chatId && !agentSkip) {
       const capability = agent.status();
@@ -3038,9 +3038,9 @@ async function staticFile(req, res, path) {
   if (!existsSync(DIST)) {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end(
-      `<!doctype html><meta charset="utf-8"><title>Strata</title>
+      `<!doctype html><meta charset="utf-8"><title>Kairos</title>
        <body style="font:16px/1.6 -apple-system,system-ui;background:#0e1113;color:#eef1f3;padding:48px">
-       <h1 style="margin:0 0 8px">Strata host is running</h1>
+       <h1 style="margin:0 0 8px">Kairos host is running</h1>
        <p style="color:#8e979f">No built web app found at <code>${DIST}</code>.</p>
        <p>For development run <code>npm run dev</code> (Vite on :5199 proxies /api here).<br>
        For a single port run <code>npm run build:web &amp;&amp; npm run serve</code>.</p>
@@ -3096,7 +3096,7 @@ server.on('error', error => {
     // #8819: the port is held by an App Host an earlier session left behind. It answers /api/health like a healthy host: leave it running and exit 0, and the shell
     // that started this process attaches to it (desktop start_host) instead of showing "START FAILED". Anything else on the port stays the failure it was.
     void appHostAnswers(PORT, HOST).then(answers => {
-      if (answers) console.error(`[strata] A Strata host already answers on port ${PORT}: not starting a second one, the app attaches to it.`);
+      if (answers) console.error(`[strata] A Kairos host already answers on port ${PORT}: not starting a second one, the app attaches to it.`);
       process.exit(answers ? 0 : 1);
     });
     return;

@@ -9,7 +9,7 @@ const RELEASE_PREFIX = 'https://github.com/Niko1221/Strata/releases/';
  * release would replace Kairos. KAIROS_STRATA_UPDATES=1 turns Strata's own check back on (its tests use it).
  */
 export const strataUpdatesAllowed = (env = process.env) => env.KAIROS_STRATA_UPDATES === '1';
-export const KAIROS_UPDATES_MESSAGE = 'Kairos updates come from its own repository (github.com/Bhairav-Dev/kairos). Strata releases are not installed from here.';
+export const KAIROS_UPDATES_MESSAGE = 'Kairos updates come from its own repository (github.com/Bhairav-Dev/kairos). Kairos releases are not installed from here.';
 const kairosRow = installedVersion => ({ installedVersion: installedVersion ?? null, status: 'unavailable', message: KAIROS_UPDATES_MESSAGE, canInstall: false });
 
 function versionParts(value) {
@@ -28,7 +28,7 @@ export async function checkUpdates({ appVersion, engineVersion }, fetcher = fetc
   let strata;
   try {
     const response = await fetcher(RELEASES, { headers: { accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(10000) });
-    if (!response.ok) throw new Error(response.status === 403 || response.status === 429 ? 'The release service is busy. Try again later.' : 'Could not reach the Strata release feed. Try again.');
+    if (!response.ok) throw new Error(response.status === 403 || response.status === 429 ? 'The release service is busy. Try again later.' : 'Could not reach the Kairos release feed. Try again.');
     const releases = await response.json();
     if (!Array.isArray(releases)) throw new Error('The release service returned an invalid response.');
     const candidates = releases.filter(r => !r.draft && !r.prerelease && versionParts(r.tag_name));
@@ -41,7 +41,7 @@ export async function checkUpdates({ appVersion, engineVersion }, fetcher = fetc
       const newer = compare(versionParts(latest.tag_name), installed) > 0;
       // Release content is untrusted. Only link back to the known repository.
       const releaseUrl = typeof latest.html_url === 'string' && latest.html_url.startsWith(RELEASE_PREFIX) ? latest.html_url : undefined;
-      strata = { status: newer ? 'available' : 'current', latestVersion: latest.tag_name, releaseUrl, message: newer ? `Strata ${latest.tag_name} is available.` : 'Strata is up to date.' };
+      strata = { status: newer ? 'available' : 'current', latestVersion: latest.tag_name, releaseUrl, message: newer ? `Kairos ${latest.tag_name} is available.` : 'Kairos is up to date.' };
     }
   } catch (error) {
     strata = { status: 'error', message: looksOffline(error) ? OFFLINE_MESSAGE : error.name === 'TimeoutError' ? 'The release check timed out. Try again.' : error.message ?? 'Could not check for updates.' };
@@ -56,7 +56,7 @@ export async function checkUpdates({ appVersion, engineVersion }, fetcher = fetc
 }
 
 /** The engine row after a version failed its test start on this computer (owner-approved wording, 11-09). */
-export const engineFailedBeforeText = (offered, installed) => `Engine ${offered ?? 'update'} didn't start correctly on this computer, so Strata kept engine ${installed ?? 'in use'}. Press Update engine to try again.`;
+export const engineFailedBeforeText = (offered, installed) => `Engine ${offered ?? 'update'} didn't start correctly on this computer, so Kairos kept engine ${installed ?? 'in use'}. Press Update engine to try again.`;
 
 /**
  * The packaged app's update check: the signed feed, read by Control (`strata update --check`), plus the shell's own verdict
@@ -110,11 +110,11 @@ export async function checkComponentUpdates({ control, appUpdater = null, appVer
   }
   const controlNew = control_.status === 'available' ? control_.offered : null;
   const strata = { installedVersion: appVersion ?? control_.installed ?? control.version ?? null, canInstall: !!((appNew && !appCannot) || controlNew) };
-  const appCheckLine = "Strata couldn't check for a new version of the app itself. Try again later.";
-  if (appNew || controlNew) Object.assign(strata, { status: 'available', latestVersion: appNew ?? controlNew, message: `A new version of Strata is available.${appNotes ? ` ${appNotes}` : ''}${appNew && appCannot ? ` ${appCannot}` : ''}${appCheckFailed ? ` ${appCheckLine}` : ''}` });
+  const appCheckLine = "Kairos couldn't check for a new version of the app itself. Try again later.";
+  if (appNew || controlNew) Object.assign(strata, { status: 'available', latestVersion: appNew ?? controlNew, message: `A new version of Kairos is available.${appNotes ? ` ${appNotes}` : ''}${appNew && appCannot ? ` ${appCannot}` : ''}${appCheckFailed ? ` ${appCheckLine}` : ''}` });
   else if (appCheckFailed) Object.assign(strata, { status: 'error', message: appCheckLine });
-  else if (noAppRelease) Object.assign(strata, { status: 'no-releases', message: 'No Strata app update is listed for this platform.' });
-  else Object.assign(strata, { status: 'current', message: 'Strata is up to date.' });
+  else if (noAppRelease) Object.assign(strata, { status: 'no-releases', message: 'No Kairos app update is listed for this platform.' });
+  else Object.assign(strata, { status: 'current', message: 'Kairos is up to date.' });
   if (appCheckFailed) strata.details = appCheckFailed;
   if (installPathWarning) strata.installPathWarning = installPathWarning;
   return { checkedAt, feed: report.feed, strata: strataUpdatesAllowed() ? strata : kairosRow(appVersion), engine: engineView, serving: report.serving ?? [] };
@@ -128,11 +128,11 @@ export function formatInstallPathWarning(verdict) {
   if (!verdict || typeof verdict !== 'object') return null;
   const parts = [];
   if (verdict.installPathMismatch && verdict.installDir && verdict.registeredInstallDir) {
-    parts.push(`Strata is running from ${verdict.installDir}, while Windows has ${verdict.registeredInstallDir} registered. Updating will install into ${verdict.installDir} and update the Windows registration.`);
+    parts.push(`Kairos is running from ${verdict.installDir}, while Windows has ${verdict.registeredInstallDir} registered. Updating will install into ${verdict.installDir} and update the Windows registration.`);
   }
   const customEnv = Array.isArray(verdict.customProfileEnv) ? verdict.customProfileEnv.filter(Boolean) : [];
   if (customEnv.length) {
-    parts.push(`This session uses custom profile paths (${customEnv.join(', ')}). Reopen Strata through that launcher after updating to keep the same profile.`);
+    parts.push(`This session uses custom profile paths (${customEnv.join(', ')}). Reopen Kairos through that launcher after updating to keep the same profile.`);
   }
   return parts.length ? parts.join(' ') : null;
 }

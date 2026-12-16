@@ -20,7 +20,7 @@ import {
 const MAX_STEPS = 10;
 
 const VISUAL_SYSTEM_GUIDANCE = [
-  'You have access to Strata’s Live Visual Browser in the right sidebar (`browser_*` tools).',
+  'You have access to Kairos’s Live Visual Browser in the right sidebar (`browser_*` tools).',
   'Everything you open, click, hover, scroll, or update is shown live to the user with a moving cursor and highlight overlay:',
   '- For web search / verification: call `browser_search`, then `browser_click` on a relevant `@eN` result link to read and verify the live page before answering.',
   '- For visually inspecting or improving HTML / website designs: if this chat already has an HTML page, call `browser_open` with `{"url": "current_html"}` (or pass a URL/file), run `browser_inspect_design` (and optionally `browser_set_viewport` to `"mobile"` and `"desktop"`), then call `browser_update_html` with the complete improved `<!doctype html>...</html>` document so the user sees it hot-reload live in the sidebar and in the Preview tab.',

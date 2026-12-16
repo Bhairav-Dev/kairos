@@ -241,7 +241,7 @@ export function validateBrowserTarget(rawUrl, { hostPort, forbiddenPorts = [], w
       throw new Error('Access to internal Strata engine or bridge ports is blocked.');
     }
     if (hostPort && port === Number(hostPort) && !parsed.pathname.startsWith('/api/visual-browser/stage/')) {
-      throw new Error('Access to Strata internal API routes from the visual browser is blocked.');
+      throw new Error('Access to Kairos internal API routes from the visual browser is blocked.');
     }
   }
 

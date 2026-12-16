@@ -11,9 +11,9 @@ Needs the Rust toolchain, the Visual Studio Build Tools, Node 24.12 or newer, an
 pwsh -File scripts\build-desktop.ps1 -Shortcut
 ```
 
-It copies three runtime parts from the installed Strata (Node, the DeepSeek harness, Strata Control; nothing in Strata is
-changed), builds the interface and the window, and puts the app in `Documents\Kairos-App` with shortcuts on the desktop and in the Start menu
-(`scripts\add-shortcuts.ps1` adds just those).
+It copies the runtime parts from the installed Strata (Node, the DeepSeek harness, Python; nothing in Strata is changed), puts
+this repository's `terminal/` in as the engine tools, builds the interface and the window, and puts the app in `Documents\Kairos-App` with shortcuts on the desktop and in the Start menu
+and the [`kairos` command](TERMINAL.md) (`scripts\add-shortcuts.ps1` adds just those).
 `-OutDir` chooses another folder. The runtime parts are never committed.
 
 ## Use a model Strata already has

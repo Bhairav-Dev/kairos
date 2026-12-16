@@ -86,7 +86,7 @@ export function createRequestGuard({ port, bind, env = process.env, token = rand
     if ((site === 'cross-site' || site === 'same-site') && kind !== 'dev') return { status: 403, message: 'Open the local Strata app to use host controls.', code: 'bad-site' };
     const changes = !['GET', 'HEAD', 'OPTIONS'].includes(method);
     const browser = origin !== undefined || site !== '';
-    if (changes && browser && kind !== 'dev' && !sameToken(req.headers?.[TOKEN_HEADER], token)) return { status: 403, message: 'Reload the Strata page and try again.', code: 'bad-token' };
+    if (changes && browser && kind !== 'dev' && !sameToken(req.headers?.[TOKEN_HEADER], token)) return { status: 403, message: 'Reload the Kairos page and try again.', code: 'bad-token' };
     return null;
   }
 

@@ -148,7 +148,7 @@ export async function detectBackend({ force = false } = {}) {
       models: [],
       error:
         `No Strata engine answered at ${strataUrl()} and no supervised engine is running. ` +
-        'Start Strata (or load a model) and retry. Simulated output is disabled in this build.',
+        'Start Kairos (or load a model) and retry. Simulated output is disabled in this build.',
     };
     checkedAt = Date.now();
     return backend;
@@ -156,7 +156,7 @@ export async function detectBackend({ force = false } = {}) {
 
   backend = {
     kind: 'demo',
-    name: 'Strata demo engine',
+    name: 'Kairos demo engine',
     baseUrl: null,
     models: [],
     binary: null,

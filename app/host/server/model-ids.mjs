@@ -21,5 +21,5 @@ export const notLoadedMessage = (asked, loadedIds) => {
   const shown = String(asked).slice(0, 80);
   const ids = (loadedIds ?? []).filter(Boolean);
   if (!ids.length) return `The model "${shown}" is not loaded.`;
-  return `The model "${shown}" is not loaded; currently serving ${ids.map(i => `"${i}"`).join(', ')}. Load "${shown}" in Strata, or send one of the loaded names as "model".`;
+  return `The model "${shown}" is not loaded; currently serving ${ids.map(i => `"${i}"`).join(', ')}. Load "${shown}" in Kairos, or send one of the loaded names as "model".`;
 };

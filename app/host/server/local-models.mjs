@@ -65,7 +65,7 @@ export function customLabel(value){
 /** A local .strata file: only its 8-byte magic and its size are read (no tensor parse; Strata's engine reads the manifest when it loads). */
 function inspectStrataFile(file){
  const stat=statSync(file);if(!stat.isFile())throw new Error('Select the model’s .strata file, rather than its folder.');
- if(/vision|engram/i.test(basename(file)))throw new Error('This is a picture reader or helper shard, not a model. Choose the model’s own .strata file; Strata finds helper files next to it.');
+ if(/vision|engram/i.test(basename(file)))throw new Error('This is a picture reader or helper shard, not a model. Choose the model’s own .strata file; Kairos finds helper files next to it.');
  accessSync(file,constants.R_OK);
  if(stat.size<STRATA_MIN_BYTES)throw new Error('This .strata file is empty or cut short.');
  const head=Buffer.alloc(STRATA_MAGIC.length),fd=openSync(file,'r');try{readSync(fd,head,0,head.length,0);}finally{closeSync(fd);}

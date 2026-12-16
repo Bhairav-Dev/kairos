@@ -78,7 +78,7 @@ const clip = text => text.length > MAX_OUTPUT ? `${text.slice(0, MAX_OUTPUT)}\n[
 
 /** What the model reads, from how the launcher ended and what the elevated command wrote. */
 export function resultText({ code, timedOut = false, stderr = '', output = '', status = null }) {
-  if (timedOut) return { ok: false, text: 'Still running after 2 minutes, so Strata stopped waiting. The command may still finish on its own.' };
+  if (timedOut) return { ok: false, text: 'Still running after 2 minutes, so Kairos stopped waiting. The command may still finish on its own.' };
   if (code === CANCELLED) return { ok: false, text: `${REFUSED} Do not try again unless the person asks for it.` };
   if (code === NOT_STARTED || status === null) return { ok: false, text: `Windows did not start the command as administrator. ${String(stderr).trim()}`.trim() };
   const body = clip(String(output).replace(/\s+$/, ''));

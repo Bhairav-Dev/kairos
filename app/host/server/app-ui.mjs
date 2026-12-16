@@ -25,7 +25,7 @@ import { createAppUpdater } from './app-updater.mjs';
 import { APP_UPDATER_NOT_READY } from './update-messages.mjs';
 
 export const APP_UPDATE_UNAVAILABLE = 'app-update-unavailable';
-export const BROWSER_UPDATE_MESSAGE = "The Strata app itself can't be updated in browser mode. Start Strata from its icon, without --browser, to update it.";
+export const BROWSER_UPDATE_MESSAGE = "The Kairos app itself can't be updated in browser mode. Start Kairos from its icon, without --browser, to update it.";
 const BRIDGE_URL = /^http:\/\/127\.0\.0\.1:\d+$/;
 const MODES = new Set(['window', 'browser']);
 
@@ -105,7 +105,7 @@ export function createAppUi({ env = process.env, shutdown = () => {}, open = ope
     },
     /** The "Quit Strata" menu entry: only in browser mode, where closing the tab leaves the engine running. */
     quit() {
-      if (mode !== 'browser') return { ok: false, status: 409, error: 'Close the Strata window to quit.' };
+      if (mode !== 'browser') return { ok: false, status: 409, error: 'Close the Kairos window to quit.' };
       setImmediate(() => void shutdown());
       return { ok: true, status: 202 };
     },

@@ -19,9 +19,9 @@ export const UPDATE_WAITING_FOR_LOCK = 'Waiting for the update check to finishâ€
 /** The app window's updater has not been handed to the host (yet). Said in a finished update's summary only when it is all the person asked for (nothing else changed). */
 export const APP_UPDATER_NOT_READY = 'The app updater is not ready yet. Try again in a moment.';
 /** The shell's own check for a new app version did not work (feed unreachable...). Same rule; Settings shows the same sentence after every finished update. */
-export const APP_CHECK_FAILED = "Strata couldn't check for a new version of the app itself. Try again later.";
+export const APP_CHECK_FAILED = "Kairos couldn't check for a new version of the app itself. Try again later.";
 /** A Control update was installed. The host keeps running the Control it started with until it starts again (it only switches without a restart on the first-run card), so say how to get the new one. */
-export const CONTROL_UPDATED = 'Strata is updated. The new version is used the next time Strata starts: quit Strata completely (also from the tray icon, if it runs there), then open it again.';
+export const CONTROL_UPDATED = 'Kairos is updated. The new version is used the next time Kairos starts: quit Kairos completely (also from the tray icon, if it runs there), then open it again.';
 
 /** True when the failure looks like a computer with no internet (no DNS, no route, refused), not a slow or broken server. */
 export function looksOffline(error) {
@@ -68,7 +68,7 @@ export function plainUpdateError(error, subject = 'engine', retry = undefined) {
     const long = /longer than Windows allows|path.*too long/i.test(raw);
     message = long
       ? "The engine's folder is too deep for Windows, so it could not be put in place."
-      : 'The engine was downloaded and checked, but Windows or a security program would not let Strata put it in place.';
+      : 'The engine was downloaded and checked, but Windows or a security program would not let Kairos put it in place.';
     next = long
       ? `Open Details, then follow the folder advice there, and press ${button} in Settings.`
       : `Wait a minute, then press ${button} in Settings. If it happens again, pause your virus scanner's live scanning for a few minutes while it runs.`;
@@ -76,7 +76,7 @@ export function plainUpdateError(error, subject = 'engine', retry = undefined) {
     message = "There isn't an engine for this PC's graphics card yet.";
     next = 'Check for updates again later.';
   } else if (/trusts no update key/i.test(raw)) {
-    message = "Updates aren't available in this version of Strata yet.";
+    message = "Updates aren't available in this version of Kairos yet.";
     next = 'They will be after the next version.';
   } else if (/signature|SHA-256|does not match|not trusted|expired|older than|replayed|integrity|refused/i.test(raw) || exit === 5) {
     message = `The update didn't pass its safety check, so it was not installed. ${keep}`;

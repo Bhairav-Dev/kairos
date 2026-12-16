@@ -54,7 +54,7 @@ export function projectForeignReasoning(options) {
 export function apply(ctx, config = {}) {
   const pauseFile = process.env.STRATA_UPDATE_PAUSE_FILE;
   const paused = () => pauseFile && existsSync(pauseFile);
-  const pauseReason = 'Agent work is paused for the Strata update.';
+  const pauseReason = 'Agent work is paused for the Kairos update.';
   if (pauseFile) ctx.on('tools/pre-execute', (exec, next) => paused() ? { kind: 'deny', reason: pauseReason } : next());
   const meter = ctx.tokenMeter;
   const llm = ctx.llm;

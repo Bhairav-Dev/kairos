@@ -285,13 +285,13 @@ function buildVerdict(hw) {
   if (warned.length) {
     return {
       ok: true,
-      headline: 'This computer can run Strata.',
-      detail: `${warned.map((w) => w.label).join(' and ')} ${warned.length > 1 ? 'are' : 'is'} a limit — Strata will pick a lighter model.`,
+      headline: 'This computer can run Kairos.',
+      detail: `${warned.map((w) => w.label).join(' and ')} ${warned.length > 1 ? 'are' : 'is'} a limit — Kairos will pick a lighter model.`,
     };
   }
   return {
     ok: true,
-    headline: 'This computer can run Strata comfortably.',
+    headline: 'This computer can run Kairos comfortably.',
     detail: 'Everything needed for the recommended model is present.',
   };
 }
