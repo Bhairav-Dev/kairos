@@ -124,6 +124,9 @@ export function applySandboxLayout(env = process.env, real = null, options = {})
       if (known && !isRelocated(env, realProfile({ home: first.home, known }))) return { relocated: false, base: null, derived: {}, folders: {}, problems: [] };
     }
     let docs; try { docs = (options.realDocuments ?? (() => documentsFolder({ env: {}, home: first.home })))(); } catch { docs = undefined; }   // the account's own home, not the relocated $HOME
+    // Windows answers from the moved USERPROFILE once its Documents folder exists: that is the sandbox's folder, not the account's
+    const user = env.USERPROFILE || env.HOME;
+    if (docs && user && norm(first.platform, user) !== norm(first.platform, first.home) && inside(first.platform, docs, user)) docs = undefined;
     real = realProfile({ documents: docs, known });
   }
   const layout = sandboxLayout(env, real, options);

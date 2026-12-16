@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** Enumerate test files explicitly so npm test works without shell glob expansion. */
 import {readFileSync,readdirSync} from 'node:fs';
-import {spawn} from 'node:child_process';
+import {spawn,spawnSync} from 'node:child_process';
 import {resolve} from 'node:path';
 const root=resolve(import.meta.dirname,'..');
 /* Relative to the host folder, where node runs (cwd below): the command line must not grow with the length of the checkout's own path. 337 absolute paths in a worktree
@@ -33,16 +33,22 @@ if(!existsSync(terminal)){
 }
 const timeout=Number(process.env.STRATA_TEST_TIMEOUT_MS)||600000;
 /* Some files start the real host, which takes 4 to 6 seconds each time (it asks Windows about the hardware). Several at once run past their own start limits or
-   never finish, so they run one file at a time, after the others. */
+   never finish, so each runs in a process of its own, one after another. A file that fails with its servers up never ends by itself: it is stopped after 5 minutes. */
 const startsHost=name=>{const text=readFileSync(resolve(root,name),'utf8');return /\b(?:spawn(?:Sync)?|fork)\(/.test(text)&&text.includes('index.mjs');};
 const hostFiles=files.filter(startsHost),others=files.filter(name=>!hostFiles.includes(name));
-const run=(list,extra=[])=>new Promise(done=>{
+const run=(list,limitMs=0)=>new Promise(done=>{
  if(!list.length)return done(0);
- const child=spawn(process.execPath,['--test',`--test-timeout=${timeout}`,...skips,...process.argv.slice(2),...extra,...list],{cwd:root,stdio:'inherit',env});
- child.on('error',error=>{console.error(error.message);done(1);});
- child.on('exit',(code,signal)=>done(code??(signal?1:0)));
+ const child=spawn(process.execPath,['--test',`--test-timeout=${timeout}`,...skips,...process.argv.slice(2),...list],{cwd:root,stdio:'inherit',env});
+ const limit=limitMs&&setTimeout(()=>{
+  console.error(`${list[0]} did not end within ${limitMs/60000} minutes: stopped.`);
+  if(process.platform==='win32')spawnSync('taskkill',['/PID',String(child.pid),'/T','/F'],{windowsHide:true});else child.kill('SIGKILL');
+ },limitMs);
+ child.on('error',error=>{console.error(error.message);clearTimeout(limit);done(1);});
+ child.on('exit',(code,signal)=>{clearTimeout(limit);done(code??(signal?1:0));});
 });
 const first=await run(others);
 if(hostFiles.length)console.log(`Now the ${hostFiles.length} files that start the host, one at a time.`);
-const second=await run(hostFiles,['--test-concurrency=1']);
-process.exitCode=first||second;
+const failed=[];
+for(const file of hostFiles)if(await run([file],300000))failed.push(file);
+if(hostFiles.length)console.log(failed.length?`Of these, ${failed.length} failed: ${failed.join(', ')}`:'All of these passed.');
+process.exitCode=first||(failed.length?1:0);

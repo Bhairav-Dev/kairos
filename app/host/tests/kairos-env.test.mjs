@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { applyKairosDefaults, kairosDefaults, relocatedStart } from '../server/kairos-env.mjs';
-import { realProfile, sandboxLayout } from '../server/sandbox-layout.mjs';
+import { applySandboxLayout, realProfile, sandboxLayout } from '../server/sandbox-layout.mjs';
 import { findControl } from '../server/control-runtime.mjs';
 import { resolveHarness } from '../server/agent/harness-runtime.mjs';
 
@@ -49,6 +49,14 @@ test('a normal start, and AppData that Windows itself redirects, are not a sandb
   assert.equal(relocatedStart(normal, { real, knownFolders: () => { throw new Error('Windows is only asked when something differs'); } }), false);
   const moved = { ...normal, LOCALAPPDATA: 'E:\\Local' };
   assert.equal(relocatedStart(moved, { real, knownFolders: () => ({ appData: normal.APPDATA, localAppData: 'E:\\Local' }) }), false);
+});
+
+test('the Documents folder of the sandbox itself is never taken for the real one', { skip: process.platform !== 'win32' }, () => {
+  // Windows answers "Documents" from the moved USERPROFILE as soon as that folder exists: the second start in the same sandbox was refused
+  const { home, env } = profile();
+  applyKairosDefaults(env, home, 'win32', { home: true, local: true, roaming: true });
+  const layout = applySandboxLayout(env, null, { realDocuments: () => join(home, 'Documents'), documents: () => join(home, 'Documents'), knownFolders: () => null });
+  assert.equal(layout.relocated, true);
 });
 
 test('a sandbox that still points at the real Kairos folders is refused', () => {
