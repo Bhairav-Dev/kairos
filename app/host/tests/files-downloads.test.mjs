@@ -100,8 +100,8 @@ test('a download id that is not a plain word never reaches Control', async () =>
 
 test('without Control (a source checkout) the files screens say they are part of the app', async () => {
   const files = createDownloads({ control: null });
-  await assert.rejects(async () => files.scan('/models'), /part of the Strata app/);
-  await assert.rejects(() => files.list(), /part of the Strata app/);
+  await assert.rejects(async () => files.scan('/models'), /part of the Kairos app/);
+  await assert.rejects(() => files.list(), /part of the Kairos app/);
 });
 
 test('a model set up from the own folder of the person remembers that folder and its files, so a later load or setting change uses them again', () => {

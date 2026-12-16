@@ -117,7 +117,7 @@ test('the Settings check says so, in plain words, when the own update check of t
   assert.match(nothing.strata.details, /error decoding response body/);
   const withControl = await checkComponentUpdates({ control: feed({ installed: '0.2.5', offered: '0.2.6', status: 'available' }), appUpdater: failing, appVersion: '0.2.5' });
   assert.equal(withControl.strata.status, 'available');
-  assert.match(withControl.strata.message, /new version of Strata is available.*couldn't check for a new version of the app itself/s);
+  assert.match(withControl.strata.message, /new version of Kairos is available.*couldn't check for a new version of the app itself/s);
   assert.match(withControl.strata.details, /decoding/);
   const fine = await checkComponentUpdates({ control: feed(), appUpdater: { check: async () => ({ available: false }) }, appVersion: '0.2.5' });
   assert.equal(fine.strata.status, 'current');
@@ -133,7 +133,7 @@ test('a signed feed with no app for this platform leaves Control updates availab
   const held = await checkComponentUpdates({ control: make('current'), appUpdater, appVersion: '0.2.28' });
   assert.equal(held.strata.status, 'no-releases');
   assert.equal(held.strata.canInstall, false);
-  assert.match(held.strata.message, /no Strata app update/i);
+  assert.match(held.strata.message, /no Kairos app update/i);
   const withControl = await checkComponentUpdates({ control: make('available'), appUpdater, appVersion: '0.2.28' });
   assert.equal(withControl.strata.status, 'available');
   assert.equal(withControl.strata.latestVersion, '0.1.77');
@@ -176,7 +176,7 @@ test('the Settings update check maps the feed to the existing result shape', asy
   result = await checkComponentUpdates({ control: make(report()), appUpdater, appVersion: '0.1.0' });
   assert.equal(result.strata.status, 'available');
   assert.equal(result.strata.latestVersion, '0.2.0');
-  assert.match(result.strata.message, /new version of Strata is available\. Faster starts/);
+  assert.match(result.strata.message, /new version of Kairos is available\. Faster starts/);
 });
 
 test('the shell bridge client exists only inside the desktop app, speaks to loopback with the token, and polls to the end', async () => {
@@ -310,7 +310,7 @@ test('packaged: "Update Strata" updates Control through the feed, then the app t
     assert.equal(job.state, 'done', job.error);
     assert.deepEqual(f.calls.map(c => c[0]), ['update', 'app-install']);
     assert.deepEqual(f.calls[0], ['update', false, true]);
-    assert.match(job.summary, /app update is installed\. Strata will restart/);
+    assert.match(job.summary, /app update is installed\. Kairos will restart/);
   } finally { await f.native.close(); f.cleanup(); }
 });
 

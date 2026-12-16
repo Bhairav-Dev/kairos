@@ -155,7 +155,7 @@ test('Settings-started Control-only update (the one-click job, no app update wai
     assert.notEqual(f.control.control.dir, before);
     assert.equal(job.result.result.reloadWindow, true, 'the page reloads onto the new Control (the host stores what the job returned: { summary, result })');
     assert.ok(src('../src/components/SidebarUpdateCard.tsx').includes('job.result?.result?.reloadWindow === true'), 'and the sidebar card reads the flag where the host puts it');
-    assert.doesNotMatch(job.summary, /quit Strata completely/, 'nothing to restart, so nothing is asked of the person');
+    assert.doesNotMatch(job.summary, /quit Kairos completely/, 'nothing to restart, so nothing is asked of the person');
   } finally { await f.native.close(); f.cleanup(); }
 });
 
@@ -167,8 +167,8 @@ test('the plain update-strata job (no seamless flag) also switches to the new Co
     const job = await finish(f.native, f.native.operation('update-strata', {}).id);
     assert.equal(job.state, 'done', job.error);
     assert.deepEqual(f.reloads, [before]);
-    assert.match(job.summary, /^Strata is updated\./);
-    assert.doesNotMatch(job.summary, /quit Strata completely/);
+    assert.match(job.summary, /^Kairos is updated\./);
+    assert.doesNotMatch(job.summary, /quit Kairos completely/);
   } finally { await f.native.close(); f.cleanup(); }
 });
 
@@ -178,7 +178,7 @@ test('when the switch is refused (a model is loaded), the plain job still tells 
     await f.native.refresh(true);
     const job = await finish(f.native, f.native.operation('update-strata', {}).id);
     assert.equal(job.state, 'done', job.error);
-    assert.match(job.summary, /quit Strata completely/);
+    assert.match(job.summary, /quit Kairos completely/);
   } finally { await f.native.close(); f.cleanup(); }
 });
 

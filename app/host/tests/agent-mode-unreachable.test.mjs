@@ -22,5 +22,5 @@ test('applyMode words the two cases apart and logs the unreachable one', () => {
   const src = readFileSync(new URL('../server/agent/agent-bridge.mjs', import.meta.url), 'utf8');
   const apply = src.slice(src.indexOf('async function applyMode('), src.indexOf("if (mode === 'manual' && !runtime.gateChecked)"));
   assert.match(apply, /if \(agentUnreachable\(e\)\) \{[\s\S]*log\(`agent · session \$\{sessionId\}: the agent did not answer while the chat's mode was set[\s\S]*throw new AgentUnavailable\('The assistant could not start\. Try again in a moment\.', 'agent-unreachable', why\);/);
-  assert.match(apply, /Strata could not set this chat to \$\{MODE_PRESETS\[mode\]\.name\} mode, so nothing ran\. Try again\./, 'a refused mode keeps its own sentence');
+  assert.match(apply, /Kairos could not set this chat to \$\{MODE_PRESETS\[mode\]\.name\} mode, so nothing ran\. Try again\./, 'a refused mode keeps its own sentence');
 });

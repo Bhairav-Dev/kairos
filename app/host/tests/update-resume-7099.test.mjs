@@ -57,8 +57,8 @@ test('a Control-only update ends without an app install: the agent is resumed, a
     assert.equal(job.state, 'done', job.error);
     assert.deepEqual(f.events, ['pause', 'control-update', 'resume']);
     assert.equal(job.summary, CONTROL_UPDATED);
-    assert.match(job.summary, /quit Strata completely/, 'the host keeps running the Control it started with, so the message says to quit and open Strata again');
-    assert.match(job.summary, /next time Strata starts/);
+    assert.match(job.summary, /quit Kairos completely/, 'the host keeps running the Control it started with, so the message says to quit and open Strata again');
+    assert.match(job.summary, /next time Kairos starts/);
   } finally { await f.native.close(); }
 });
 
@@ -112,8 +112,8 @@ test('a new app is installed: the pause stays, the installer restarts Strata', a
     const job = await run(f);
     assert.equal(job.state, 'done', job.error);
     assert.deepEqual(f.events, ['pause', 'control-update', 'app-install'], 'no resume after the app installer took over');
-    assert.match(job.summary, /Strata will restart/);
-    assert.doesNotMatch(job.summary, /quit Strata/, 'the app restarts by itself: no instruction to quit');
+    assert.match(job.summary, /Kairos will restart/);
+    assert.doesNotMatch(job.summary, /quit Kairos/, 'the app restarts by itself: no instruction to quit');
   } finally { await f.native.close(); }
 });
 

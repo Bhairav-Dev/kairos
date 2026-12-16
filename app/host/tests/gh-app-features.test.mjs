@@ -138,7 +138,7 @@ test('approval notifications: shell first, the page second, nothing when off or 
   assert.equal(await A.approvalNeeded(true, 'write_file', true), false, 'the person is looking at Strata');
   A.setTranslationLanguage('de');
   assert.match(A.approvalNotice('write_file').body, /write_file/);
-  assert.notEqual(A.approvalNotice('write_file').title, 'Strata needs your answer');
+  assert.notEqual(A.approvalNotice('write_file').title, 'Kairos needs your answer');
   A.setTranslationLanguage('en');
   assert.equal(A.approvalNotice('').body, 'The assistant wants to use a tool. Open Kairos to approve or deny.');
 });

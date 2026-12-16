@@ -73,7 +73,7 @@ test('a feed that cannot be reached is reported as a failed check, with or witho
   const step = createEngineStep({ control: control({ usable: true, checkError: 'could not be read' }) });
   const have = await step.run();
   assert.equal(have.state, 'failed', 'a failed update check is never reported as "installed"');
-  assert.match(have.message, /^Your model is ready\. Strata could not check for a newer engine, so the engine you have stays in use\./);
+  assert.match(have.message, /^Your model is ready\. Kairos could not check for a newer engine, so the engine you have stays in use\./);
   assert.equal(have.retry, 'Update engine');
   assert.equal(step.summaryNote(), have.message);
 });

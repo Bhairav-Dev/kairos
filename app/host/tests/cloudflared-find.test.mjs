@@ -52,7 +52,7 @@ test('Strata’s own copy wins over a system one; an old or broken copy is skipp
   assert.equal(both.skipped[0].reason, 'too-old');
   const onlyOld = await findConnector({ directory: '/h/cf', platform: 'linux', env: { PATH: '' }, home: '/h', usable: async p => p === '/h/cf/cloudflared', run: async () => 'cloudflared version 2021.3.0' });
   assert.equal(onlyOld.found, null);
-  assert.match(skippedMessage(onlyOld.skipped), /version 2021\.3\.0, which is too old\. Strata needs 2022\.1\.0 or newer/);
+  assert.match(skippedMessage(onlyOld.skipped), /version 2021\.3\.0, which is too old\. Kairos needs 2022\.1\.0 or newer/);
   const broken = await findConnector({ directory: '/h/cf', platform: 'linux', env: { PATH: '' }, home: '/h', usable: async p => p === '/h/cf/cloudflared', run: async () => { throw new Error('exec format error'); } });
   assert.equal(broken.found, null);
   assert.match(skippedMessage(broken.skipped), /did not run as cloudflared/);
@@ -108,7 +108,7 @@ test('only a tunnel that is clearly Strata’s own (same port, or same token) co
   assert.equal(otherTunnelMessage([4242]), 'cloudflared is already running for another tunnel (PID 4242).');
   assert.equal(otherTunnelMessage([1, 2]), 'cloudflared is already running for other tunnels (PIDs 1, 2).');
   assert.equal(otherTunnelMessage([]), null);
-  assert.match(ownTunnelMessage([7]), /Strata’s tunnel for this address is already running \(PID 7\), so Strata did not start a second one/);
+  assert.match(ownTunnelMessage([7]), /Kairos’s tunnel for this address is already running \(PID 7\), so Kairos did not start a second one/);
 });
 
 function fakeOrigin() { return { started: 0, async start() { this.started++; }, async stop() {} }; }
@@ -135,7 +135,7 @@ test('Strata’s own tunnel (same port) already running is not doubled; the same
   const origin = fakeOrigin(); let launched = 0;
   const same = mk('http://127.0.0.1:8793', [{ pid: 31, command: 'cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8793' }], () => { launched++; return fake(); }, origin);
   assert.deepEqual((await same.inspect()).external.own, [31]);
-  await assert.rejects(same.start({ mode: 'quick' }), /Strata’s tunnel for this address is already running \(PID 31\), so Strata did not start a second one/);
+  await assert.rejects(same.start({ mode: 'quick' }), /Kairos’s tunnel for this address is already running \(PID 31\), so Kairos did not start a second one/);
   assert.equal(launched, 0);
   assert.equal(origin.started, 0, 'the private origin is not opened either');
   const token = 'A'.repeat(30);
