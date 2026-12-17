@@ -44,7 +44,7 @@ test('a turn streams the answer, asks before a change, and saves the chat for th
   await h.close();
   assert.equal(reply.content, 'I wrote **a.txt**.\nDone');
   assert.deepEqual(h.calls.find(c => c.path === '/api/chat/approval').body, { sessionId: session.chat.id, toolId: 't1', decision: 'approve' });
-  assert.match(s.text, /Kairos wants to Write a file a\.txt/);
+  assert.match(s.text, /Kairos wants to: Write a file a\.txt/);
   assert.match(s.text, /✓ Write a file a\.txt/);
   assert.match(s.text, /I wrote a\.txt\.\nDone\n/);
   const saves = h.calls.filter(c => c.method === 'PUT');

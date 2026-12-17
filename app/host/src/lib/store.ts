@@ -17,6 +17,7 @@ import { LoopScheduler } from './loop-runner';
 import { applyStatusFrame, clearStatus } from './live-status';
 import { isProgressiveActivityUpdate } from './work-log';
 import { approvalNeeded, questionAsked, workFinished } from './attention';
+import { say } from './say';
 import { applyGoalFrame } from './goal';
 import { tidyAnswer } from './answer-text';
 import { appendText, mergeDeliverable, readDeliverable, readGroup, readSkills, upsertGroup } from './deliverables';
@@ -1146,6 +1147,18 @@ function applyEvent(e: StreamEvent) {
       if (t.status === 'error') pushToast('error', 'Task failed', String(t.title ?? ''));
       else if (t.attention) { pushToast('warn', 'Task needs your yes', String(t.title ?? '')); void approvalNeeded(state.approvalNotify, String(t.title ?? '')); }
       else if (t.status === 'done') { pushToast('success', 'Task finished', String(t.title ?? '')); workFinished(state.doneSound, Infinity); }
+      break;
+    }
+    case 'todo': {
+      // The to-do list changed. A job that steps aside for a yes, and the end of the list, are said out loud.
+      window.dispatchEvent(new Event('strata:todo'));
+      const t = data as unknown as { asks?: { title: string; text: string }; report?: { done: number; attention: number; waiting: number; unsure: number } };
+      if (t.asks) { pushToast('warn', 'A job waits for you', `${t.asks.title}: ${t.asks.text}`.slice(0, 200)); void approvalNeeded(state.approvalNotify, t.asks.title); }
+      if (t.report) {
+        const r = t.report, open = r.attention + r.waiting;
+        pushToast(open ? 'warn' : 'success', 'The to-do list is through', [say('{0} done', [r.done]), r.unsure ? say('{0} could not be checked', [r.unsure]) : '', open ? say('{0} need you', [open]) : ''].filter(Boolean).join(' · '));
+        workFinished(state.doneSound, Infinity);
+      }
       break;
     }
     case 'chats':

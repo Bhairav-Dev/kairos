@@ -86,7 +86,7 @@ test('12: with no subagents the dropdown is one row, "No subagents recorded" and
 
 test('14: the Board and Schedule help lines sit in the Tasks header info popovers after the title, not inline in the body', () => {
   const tasks = read('src/screens/Tasks.tsx'), board = read('src/components/TaskBoard.tsx');
-  assert.match(tasks, /titleDetail=\{currentTask \? undefined : view === 'board' \? <TasksInfoPopover label=\{tr\("How the board works"\)\} text=\{tr\('Cards move on their own as things happen\./);
+  assert.match(tasks, /titleDetail=\{currentTask \|\| view === 'todo' \? undefined : view === 'board' \? <TasksInfoPopover label=\{tr\("How the board works"\)\} text=\{tr\('Cards move on their own as things happen\./);
   assert.match(tasks, /Runs while Strata\u2019s host is open\. Runs saved instructions using the loaded model\./);
   assert.match(tasks, /<TasksInfoPopover label=\{tr\("How scheduled tasks work"\)\} text=\{scheduleInfoText\}\/>/);
   assert.ok(!/board-note|task-runtime/.test(tasks + board + read('src/styles/board.css') + read('src/styles/app.css')), 'not repeated in the body');

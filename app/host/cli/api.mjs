@@ -34,6 +34,8 @@ export function createApi({ base, fetcher = fetch }) {
     get: path => call('GET', path),
     post: (path, body = {}) => call('POST', path, body),
     put: (path, body, extra) => call('PUT', path, body, extra),
+    patch: (path, body = {}) => call('PATCH', path, body),
+    remove: path => call('DELETE', path),
     async up() {
       try { const s = await call('GET', '/api/health'); return s?.ok === true; } catch { return false; }
     },

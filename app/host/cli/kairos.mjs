@@ -9,6 +9,7 @@ import readline from 'node:readline';
 import { findControl, controlEnvironment } from '../server/control-runtime.mjs';
 import { KairosError, appPort, appProgram, applyFrame, chatSaver, createApi, historyOf, loadedModelAddress, newChat, openChat, replyMessage, startApp, userMessage } from './api.mjs';
 import { BANNER, clean, markdownWriter, palette, summary, toolLine } from './render.mjs';
+import { todoCommand } from './todo.mjs';
 
 const HOST_DIR = resolve(import.meta.dirname, '..');
 /** Commands of the engine tools (Strata's Terminal). `code` is left out: it was never finished there, and plain `kairos` is the agent. */
@@ -27,6 +28,7 @@ ${p.bold('Use')}
   git diff | kairos "review this"  a pipe is read as part of the task
   kairos -c                  go on with the last chat     kairos -r ID   a certain chat
   kairos chats               list your chats (the window shows the same ones)
+  kairos todo                jobs it works through alone: add, start, answer (kairos todo --help)
 
 ${p.bold('Options')}
   --mode ask|read|auto|chat  ask before changes (usual) · only read · never ask · no tools
@@ -130,7 +132,7 @@ export function createSession({ api, io, p, chat, mode = 'manual', effort = 'hig
             breakThought();
             if (tool.state === 'proposed' && !asked.has(tool.id)) {
               asked.add(tool.id); out.end(); io.status('');
-              io.write(`\n${p.gold('Kairos wants to')} ${clean(tool.verb ?? tool.name)}${tool.target ? ` ${p.bold(clean(tool.target))}` : ''}\n`);
+              io.write(`\n${p.gold('Kairos wants to:')} ${tool.effect ? p.bold(clean(tool.effect)) : `${clean(tool.verb ?? tool.name)}${tool.target ? ` ${p.bold(clean(tool.target))}` : ''}`}\n`);
               if (tool.preview) for (const l of clean(tool.preview).split('\n').slice(0, 24)) io.write(`${p.dim('  │')} ${l.startsWith('+') ? p.green(l) : l.startsWith('-') ? p.red(l) : l}\n`);
               // nobody is there to ask in a one-shot run: a change is never made without a yes
               const yes = interactive && /^(y|yes)$/i.test((await io.ask(`${p.gold('Allow?')} ${p.dim('[y/N]')} `)).trim());
@@ -197,12 +199,12 @@ async function main(argv) {
   if (argv[0] === 'tools') return engineTool(['--help']);
   if (argv[0] === 'code') throw new KairosError('Just run `kairos`: that is the agent.');
   if (ENGINE_COMMANDS.includes(argv[0])) return engineTool(argv);
-  const listing = argv[0] === 'chats' && argv.length === 1;
-  const options = parseArgs(listing ? [] : argv);
+  const listing = argv[0] === 'chats' && argv.length === 1, todo = argv[0] === 'todo';
+  let options = parseArgs(listing || todo ? [] : argv);
   if (options.help) { console.log(HELP(p)); return 0; }
   if (options.version) { console.log(`Kairos ${JSON.parse(readFileSync(join(HOST_DIR, 'package.json'), 'utf8')).version}`); return 0; }
 
-  const interactive = process.stdin.isTTY === true && process.stdout.isTTY === true && !options.task.length && !listing;
+  const terminal = process.stdin.isTTY === true && process.stdout.isTTY === true, interactive = terminal && !options.task.length && !listing;
   const folder = resolve(options.dir ?? process.cwd());
   if (!existsSync(folder) || !statSync(folder).isDirectory()) throw new KairosError(`There is no folder ${folder}.`);
   // A one-shot answer goes to stdout alone, so it can be piped; what happens on the way goes to stderr.
@@ -227,6 +229,17 @@ async function main(argv) {
     for (const c of rows.slice(0, 40)) console.log(`${p.gold(c.id.padEnd(16))} ${p.dim(ago(c.updatedAt).padStart(4))}  ${clean(c.title ?? '')}`);
     if (!rows.length) console.log('No chats yet.');
     return 0;
+  }
+
+  if (todo) {
+    const once = text => new Promise(r => { const rl = readline.createInterface({ input: process.stdin, output: process.stdout }); rl.question(text, a => { rl.close(); r(a); }); });
+    const code = await todoCommand(argv.slice(1), {
+      api, p, folder, edit: editText, ask: once, interactive: terminal, width: process.stdout.columns ?? 100,
+      ensureModel: () => ensureModel(api, { ...io, ask: once }, p, terminal),
+      piped: async () => { if (process.stdin.isTTY) return ''; let t = ''; for await (const chunk of process.stdin) t += chunk; return t; },
+      openChat: async id => { options = { ...options, resume: id }; return null; },
+    });
+    if (code !== null) return code;
   }
 
   let chat = null;

@@ -15,6 +15,8 @@ import { chooseFolder, chooserUnavailable, typedFolder } from './folder-dialog.m
 import { createLocalShare } from './local-share.mjs';
 import { workspaceBases } from './model-directory-default.mjs';
 import { createTaskService, validateTask } from './tasks.mjs';
+import { createTodo, todoFile } from './todo.mjs';
+import { createTodoRunner } from './todo-run.mjs';
 import { createAgentTaskRunner } from './agent/task-run.mjs';
 import { migrateSetup } from './setup.mjs';
 import { skillEdit } from './skill-edits.mjs';
@@ -1161,6 +1163,18 @@ const tasks = createTaskService({
 });
 const taskTimer = setInterval(() => tasks.tick(), 15000);
 taskTimer.unref();
+// The to-do list (todo.mjs): its jobs are chats, done over this host's own address like those of the terminal.
+const todoRunner = createTodoRunner({ base: `http://127.0.0.1:${PORT}`, workspace: WORKSPACE });
+const todo = createTodo({
+  ...todoFile(join(store.DATA_DIR, 'todo.json')),
+  blocked: waiting => (!native.hasLive() ? 'no-model' : agent.status().state === 'unavailable' ? 'no-agent' : agent.runningTurns().some(t => !waiting.includes(t.chatId)) ? 'chatting' : null),
+  turn: todoRunner.turn, check: todoRunner.check,
+  changed: () => hub.send('todo', {}),
+  asked: job => hub.send('todo', { asks: { title: job.title, text: job.ask.text } }),
+  finished: report => hub.send('todo', { report }),
+});
+const todoTimer = setInterval(() => todo.tick(), 3000);
+todoTimer.unref();
 
 // The share and tunnel listeners take a free port (the next ones above the host's own) instead of a fixed PORT+1 / PORT+2 that Docker, WSL or Hyper-V may hold or reserve.
 // The probe listens on the loopback address only: a probe on 0.0.0.0 made Windows Defender Firewall ask "Allow Node.js to communicate on these networks?" on the
@@ -1699,6 +1713,40 @@ async function api(req, res, path, method, url) {
       return json(res, result.conflict ? 409 : 400, { error: result.error, conflict: Boolean(result.conflict) });
     }
     return json(res, 200, { apply: result.apply });
+  }
+  // --- the to-do list -----------------------------------------------------
+  if (path === '/api/todo' || path.startsWith('/api/todo/')) {
+    const [, , , id, action] = path.split('/');
+    try {
+      if (!id && method === 'GET') return json(res, 200, todo.view());
+      if (method === 'GET') return error(res, 404, 'Not found.');
+      const body = method === 'DELETE' ? {} : await readBody(req);
+      if (!id && method === 'POST') return json(res, 201, { added: todo.add(Array.isArray(body.jobs) ? body.jobs : body) });
+      if (method === 'POST' && !action) {
+        if (id === 'start') todo.start({ at: body.at ?? null });
+        else if (id === 'pause') todo.pause();
+        else if (id === 'order') todo.order(Array.isArray(body.ids) ? body.ids : []);
+        else if (id === 'clear') todo.clear();
+        else if (id === 'seen') todo.seen();
+        else if (id === 'split') {
+          const goal = String(body.goal ?? '').trim().slice(0, 12_000);
+          if (!goal) return error(res, 400, 'Say what should be done.');
+          if (!native.hasLive()) return error(res, 409, 'Load a model first.');
+          return json(res, 200, { jobs: await todoRunner.split(goal, { folder: typeof body.folder === 'string' && body.folder ? body.folder : null }) });
+        } else return error(res, 404, 'Not found.');
+        return json(res, 200, todo.view());
+      }
+      if (id && !action && method === 'PATCH') return json(res, 200, { job: todo.edit(id, body) });
+      if (id && !action && method === 'DELETE') return json(res, 200, todo.remove(id));
+      if (id && method === 'POST') {
+        if (action === 'stop') todo.stop(id);
+        else if (action === 'retry') todo.retry(id);
+        else if (action === 'answer') todo.answer(id, { yes: body.yes === true, ...(typeof body.text === 'string' ? { text: body.text.slice(0, 8000) } : {}) });
+        else return error(res, 404, 'Not found.');
+        return json(res, 200, todo.view());
+      }
+      return error(res, 405, 'Method not allowed.');
+    } catch (e) { return error(res, e.status ?? 400, e.message); }
   }
   if (path === '/api/tasks' && method === 'GET') return json(res, 200, { tasks: tasks.list() });
   if (path === '/api/tasks/draft' && method === 'POST') {
@@ -3143,7 +3191,7 @@ let stopping=false;
 const shutdown = async () => {
   if(stopping)return;stopping=true;
   clearInterval(housekeepingTimer);
-  clearInterval(taskTimer);tasks.close();
+  clearInterval(taskTimer);tasks.close();clearInterval(todoTimer);todo.close();
   const timeout=setTimeout(()=>process.exit(0),control?45000:10000);timeout.unref();   // stopping an engine through Control: drained (15 s), then ended; the shell's deadline is longer
   server.close();
   // #6661: drain any in-flight or queued chat saves to disk before tearing down sockets and exiting.

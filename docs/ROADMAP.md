@@ -32,10 +32,9 @@ Existing brokers to compare before building: mcp-warden, Passman (MIT), fnox, pl
 54 a second: 231 of 285 seconds in the first trial (small model, GTX 1660 Ti). Later steps reuse it. To try: fewer tools by default,
 reading it once when the model loads, keeping it on disk between starts, a larger prompt chunk.
 
-**A to-do list the agent works through alone.** Today: Tasks only repeat (hourly, daily, weekdays, weekly; 15 minutes at most each); the board shows
-what runs, waits, failed and finished, but has no "to do" column and nothing can be added to it; a message sent during an answer waits, joins the
-running step or follows it, in that chat only. Wanted: add many jobs at once, put them in order, one runs at a time, each in its own chat and folder,
-a job that needs a yes is set aside and the next one starts, the list survives a restart, and a report at the end.
+**A to-do list the agent works through alone. Built on 2026-12-17** (`server/todo.mjs`, Tasks > To do, `kairos todo`): many jobs at once, in order, one at a
+time, each in its own chat and folder; a job that needs a yes is set aside; a check of every result; splitting a big goal; a start time; it survives a restart.
+Not yet: limits on time or tokens for one job that a person can set, jobs that wait for another job, adding a job from inside a chat.
 
 **Helpers on an online model.** The local model stays in charge and hands parts of a job to helpers on OpenRouter or Experiential Labs, which really run
 side by side. Today: both can be added as a connection, and a helper runs on a connected model when it is asked for by name. Wanted:
