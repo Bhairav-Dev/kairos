@@ -50,6 +50,14 @@ project's own apps with a play button, read from the project's `.claude/launch.j
 Already there: a live picture of the agent's browser (look only) and file previews. Missing: a browser the person can use, a terminal, changes, and
 the app list. The agent component already ships the terminal parts (node-pty, xterm, dsh-terminal).
 
+**A model library (asked for on 2026-12-16).** Find, download and switch models from Hugging Face inside Kairos, for all kinds of work.
+- Search Hugging Face, or paste a link. No model is hidden: uncensored builds are listed like any other, with their figures.
+- Each model shows what it is good at (tools, coding, pictures, long texts, chat), its size, its licence, whether it fits this computer, and whose figures those are.
+- Kairos's own test jobs can be run on a model, so models are compared on this computer and not only by their makers' figures.
+- Files that several models share (the Qwen4 word table, 21.8 GB) are kept once. A download says its size and the free space first, and can go on after a stop.
+- What runs today on the Strata engine: Qwen4, Qwen3.6, Ornith 1.5, Inkling 2 Mini, Ling 3.2, Flash-Next, and fine-tunes of these. Gemma, Llama and others need
+  another engine: first through an Ollama that is already installed, as a local connection.
+
 ## 2. Memory for years
 
 **Today** (`server/cognitive-memory.mjs`): on, but modest. It saves only when the model calls `memory_remember`, or after
