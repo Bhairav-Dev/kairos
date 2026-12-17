@@ -98,6 +98,18 @@ that knows dates raised recall. Then a real local embedding model, then a Memory
 models, and can be used as a Node library inside the host. Open Windows problems on 2026-12-16 (hangs, failed installs, its background service): test it on this computer
 before relying on it, on the processor only, because the graphics card is full with the main model.
 
+**Checked against the research on 2026-12-17.** The shape stands, with the weight moved: good search over the raw records first, compiled pages as a checked helper.
+- [Raw history against six memory systems](https://arxiv.org/abs/2610.24671) (Oct 2026, answers by a 30B-A3B model like ours): no steady gain over searching the raw
+  history well. Built memory helps with tight context and smaller models, which is this computer. Some systems lose the fact while building.
+- [WiCER](https://arxiv.org/abs/2605.07068) (May 2026): pages compiled without a check failed badly in 53 to 60% of cases. Asking test questions of the pages and putting
+  back what was dropped recovered 80% of the loss. So: no compiled page is used before it passes its questions.
+- [BM25 at scale](https://arxiv.org/abs/2607.26497) (Jul 2026): word search is the strongest cheap default as a collection grows, and the agent's own looking works best
+  after a ranked search, not instead of it. Graph databases were costlier and behind.
+- [LongMemEval-V2](https://arxiv.org/abs/2605.12493) (May 2026): for remembering how jobs are done, an agent that searches its saved job records as files scored 72.5%,
+  plain RAG 48.5%. It is slow. So: keep every job's record as files, plus short notes on what worked and what went wrong.
+- [HEAMS](https://arxiv.org/abs/2611.20144) (Nov 2026): no system leads everywhere, and strong scores can come with weak protection against planted memories. So: rules
+  for what may be kept and what may be recalled, and a delete that really deletes.
+
 **Rules:**
 - Adding something and making it searchable are two steps, and the list shows which items are not searchable yet. Nothing is missing in silence.
 - Compiling shows how much of the material it covered, can stop and go on, and makes no doubles.
