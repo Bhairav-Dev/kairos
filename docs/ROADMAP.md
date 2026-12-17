@@ -58,12 +58,16 @@ the app list. The agent component already ships the terminal parts (node-pty, xt
 - What runs today on the Strata engine: Qwen4, Qwen3.6, Ornith 1.5, Inkling 2 Mini, Ling 3.2, Flash-Next, and fine-tunes of these. Gemma, Llama and others need
   another engine: first through an Ollama that is already installed, as a local connection.
 
+**The terminal and the window stay equal (asked for on 2026-12-16).** Both talk to the same host, so tools, approvals and chats are shared. Every new feature gets its
+`kairos` command in the same change, with a test: to-do list, models, memory, helpers. A window that only the app can show is said so in the terminal.
+
 **Watched model folders (asked for on 2026-12-16).** The person names folders, on any drive, and Kairos keeps an eye on them.
 - Every model in them appears in the app by itself, also when it was put there by hand: name, size, what it is, whether the engine can run it.
 - Models can be renamed, moved to another folder and removed in the app. Removing one deletes its files from the drive.
 - Before a delete the app names the files, their size and what else uses them (a word table shared by several models stays). They go to the Recycle Bin when they
   fit in it; otherwise the app says the delete is for good.
-- A folder that belongs to another program (Ollama, LM Studio, ComfyUI) is marked, because deleting there changes that program too.
+- One main models folder for everything, with other drives as extra storage. The folders of Ollama and LM Studio are left out (decided on 2026-12-16): their files
+  have names and shared parts of their own. Ollama keeps running the image and embedding models until Kairos takes those over.
 - A drive that is unplugged or does not answer must not slow the app: its models are shown as away.
 
 ## 2. Memory for years
