@@ -1149,6 +1149,9 @@ function applyEvent(e: StreamEvent) {
       else if (t.status === 'done') { pushToast('success', 'Task finished', String(t.title ?? '')); workFinished(state.doneSound, Infinity); }
       break;
     }
+    case 'library':
+      window.dispatchEvent(new Event('strata:library'));
+      break;
     case 'todo': {
       // The to-do list changed. A job that steps aside for a yes, and the end of the list, are said out loud.
       window.dispatchEvent(new Event('strata:todo'));

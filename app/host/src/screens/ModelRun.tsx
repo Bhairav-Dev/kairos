@@ -28,7 +28,8 @@ import type { ImageModelChoice, RuntimeModels, RuntimeModel } from '../lib/types
 import { useNative, nativeSettled, subscribeNative } from '../lib/native';
 import { NativeModels } from '../components/NativeModels';
 import { NativeLocalModel } from '../components/NativeLocalModel';
-import { parseLocation } from '../lib/router';
+import { navigate, useLocation } from '../lib/router';
+import { ModelLibrary } from '../components/ModelLibrary';
 type Issue = {
     level: 'error' | 'warn';
     message: string;
@@ -37,11 +38,13 @@ type RunStage = 'idle' | 'checking' | 'loading' | 'ready';
 export function ModelRunScreen() {
     const native = useNative();
     const settled = useSyncExternalStore(subscribeNative, nativeSettled);
-    const location = parseLocation(window.location.hash), entry = location.param;
+    const location = useLocation(), entry = location.param;
     const [other, setOther] = useState(entry === 'local' || entry === 'local-import'), [importFirst, setImportFirst] = useState(entry === 'local-import');
     // Before the engine's answer arrives the page would show the bundled Starter and then jump to the installed model (#3740): show a neutral placeholder instead.
     if (!native && !settled)
         return <div className="main__body"><div className="wrap stack" role="status" aria-label={tr("Loading…")}><div className="skel" style={{ height: 20, width: '60%' }}/><div className="skel" style={{ height: 20, width: '80%' }}/><div className="skel" style={{ height: 20, width: '70%' }}/></div></div>;
+    if (native && entry === 'library')
+        return <ModelLibrary onBack={() => navigate('models')}/>;
     if (native && other)
         return <NativeLocalModel onBack={() => { setOther(false); setImportFirst(false); }}/>;
     if (native && !other)

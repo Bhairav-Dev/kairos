@@ -17,6 +17,9 @@ import { workspaceBases } from './model-directory-default.mjs';
 import { createTaskService, validateTask } from './tasks.mjs';
 import { createTodo, todoFile } from './todo.mjs';
 import { createTodoRunner } from './todo-run.mjs';
+import { createLibrary } from './library.mjs';
+import { createHuggingFace } from './hugging-face.mjs';
+import { createLibraryRoutes, ownModelFolder } from './library-routes.mjs';
 import { createAgentTaskRunner } from './agent/task-run.mjs';
 import { migrateSetup } from './setup.mjs';
 import { skillEdit } from './skill-edits.mjs';
@@ -1173,6 +1176,11 @@ const todo = createTodo({
   asked: job => hub.send('todo', { asks: { title: job.title, text: job.ask.text } }),
   finished: report => hub.send('todo', { report }),
 });
+// The model library: the folders the person named, and Hugging Face (library.mjs).
+// The folder of the run settings is known from the first moment (as in native-control.mjs): it is what protects the files in use.
+const kairosInstall = process.env.STRATA_INSTALL_DIR ?? join(dirname(process.env.STRATA_COMPONENTS_DIR), 'install');
+const library = createLibrary({ file: join(store.DATA_DIR, 'library.json'), configFolders: () => [{ folder: kairosInstall, by: 'Kairos' }, { folder: join(process.env.LOCALAPPDATA ?? homedir(), 'Strata', 'install'), by: 'Strata' }], ownFolder: () => ownModelFolder(kairosInstall), changed: () => hub.send('library', {}) });
+const libraryRoutes = createLibraryRoutes({ library, huggingFace: createHuggingFace(), downloads: fileDownloads, pick: async typed => (typed ? { path: typed } : chooseFolder('Choose a folder with models')) });
 const todoTimer = setInterval(() => todo.tick(), 3000);
 todoTimer.unref();
 
@@ -1713,6 +1721,11 @@ async function api(req, res, path, method, url) {
       return json(res, result.conflict ? 409 : 400, { error: result.error, conflict: Boolean(result.conflict) });
     }
     return json(res, 200, { apply: result.apply });
+  }
+  // --- the model library --------------------------------------------------
+  if (path === '/api/library' || path.startsWith('/api/library/')) {
+    try { const answer = await libraryRoutes(method, path, ['GET', 'DELETE'].includes(method) ? {} : await readBody(req), url.searchParams); return json(res, answer.status, answer.body); }
+    catch (e) { return error(res, e.status ?? 500, e.message, e.code === 'folder-chooser-unavailable' ? { code: e.code } : undefined); }
   }
   // --- the to-do list -----------------------------------------------------
   if (path === '/api/todo' || path.startsWith('/api/todo/')) {

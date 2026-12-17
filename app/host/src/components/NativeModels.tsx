@@ -21,7 +21,7 @@ import { NativeResetDialog } from './NativeReset';
 import { plainFailureText } from '../lib/plain-errors';
 import { api } from '../lib/client';
 import { go, setSettingsSection, selectRemoteModel, pushToast } from '../lib/store';
-import { useLocation } from '../lib/router';
+import { navigate, useLocation } from '../lib/router';
 import { versionForParam } from '../lib/models-param';
 import { installedListPending, nativeAction, useNative, type NativeJob } from '../lib/native';
 import { tuneEffective } from '../lib/native-tune';
@@ -290,7 +290,7 @@ export function NativeModels({ onOtherModels, onReady, onImport, onConnectEngine
     // The drafter note belongs to the download that is running; the not-enough-disk message belongs to the version it was said for.
     useEffect(() => { if (!active) setDrafterGb(null); }, [!!active]);
     useEffect(() => { setPlan(null); }, [selectedSize?.id]);
-    return <Screen plainHeader title={tr("Models")} actions={<Btn icon="sliders" aria-pressed={expert} aria-expanded={expert} aria-controls="native-expert-settings" onClick={() => { setExpert(v => !v); setMultiple(false); }}>{tr(expert ? 'Close expert mode' : 'Expert mode')}</Btn>}>
+    return <Screen plainHeader title={tr("Models")} actions={<><Btn icon="folder" onClick={() => navigate('models', 'library')}>Library</Btn><Btn icon="sliders" aria-pressed={expert} aria-expanded={expert} aria-controls="native-expert-settings" onClick={() => { setExpert(v => !v); setMultiple(false); }}>{tr(expert ? 'Close expert mode' : 'Expert mode')}</Btn></>}>
   <div className="native-model-layout native-model-layout--fit">
    <div className="stack">
     {tr(retiredModels.length ? <section className="st-card native-retired" role="status">{retiredModels.map(m => <p key={m.model} className="small"><strong>{m.model_name ?? m.model}</strong> <span className="muted">{m.retired?.line}</span></p>)}</section> : null)}

@@ -103,6 +103,8 @@ export function controlEnvironment(control, { env = process.env, components = co
     // The app's own settings file, beside its components: Control and the installer never read or write the file an older
     // command-line Strata keeps in %APPDATA% / ~/.config (its list of Strata folders), so an old install is never adopted.
     ...(components ? { STRATA_SETTINGS_FILE: env.STRATA_SETTINGS_FILE || join(dirname(components), 'app-settings.json') } : {}),
+    // Downloads, their records, tunings and the list of running engines: Kairos's own, not the folder of a Strata installed beside it.
+    ...(components ? { STRATA_STATE_DIR: env.STRATA_STATE_DIR || join(dirname(components), 'state') } : {}),
     ...(control?.dir ? { STRATA_CONTROL_DIR: control.dir } : {}),
   };
   // Only the explicit update step (`strata update`) may acquire; every other Control process keeps the switch on. (The packaged host itself always runs with
@@ -396,6 +398,12 @@ export function createControl({ control = findControl(), env = process.env, run 
     async downloadsAdd(path, { dest = null, optional = false, build = 0, ownerPid = process.pid } = {}) {
       const args = ['downloads', 'add', path, ...(dest ? ['--dest', dest] : []), ...(optional ? ['--optional'] : []), ...(build ? ['--build', String(build)] : []), ...(ownerPid ? ['--owner-pid', String(ownerPid)] : []), '--output', 'json'];
       const result = await call(args, { timeoutMs: 120_000, acquire: true });
+      if (result.json?.ok) return result.json.item;
+      throw failure(result, 'The download could not be started.');
+    },
+    /** Queue files that name their own address on Hugging Face (the model library): `file` holds { title, files: [{name, to, bytes, sha256, url}] }. */
+    async downloadsFetch(file, { ownerPid = process.pid } = {}) {
+      const result = await call(['downloads', 'fetch', file, ...(ownerPid ? ['--owner-pid', String(ownerPid)] : []), '--output', 'json'], { timeoutMs: 60_000, acquire: true });
       if (result.json?.ok) return result.json.item;
       throw failure(result, 'The download could not be started.');
     },

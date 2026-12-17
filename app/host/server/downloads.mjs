@@ -5,7 +5,9 @@
  *
  * Only the installed app has Control (`control` is null in a source checkout), as for the older "Check local model files".
  */
-import { isAbsolute } from 'node:path';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { isAbsolute, join } from 'node:path';
 
 const control_chars = text => [...text].some(c => c.charCodeAt(0) < 32);
 
@@ -61,6 +63,12 @@ export function createDownloads({ control, newId = () => Math.random().toString(
     add({ path, dest = null, optional = false, build = 0 }) {
       const n = Number(build);
       return changed(need().downloadsAdd(cleanPath(path, 'folder or file'), { dest: dest ? cleanPath(dest) : null, optional: optional === true, build: Number.isInteger(n) && n > 0 && n < 50 ? n : 0 }));
+    },
+    /** Download files that name their own address (the model library). */
+    fetch(spec) {
+      const dir = mkdtempSync(join(tmpdir(), 'kairos-fetch-')), file = join(dir, 'files.json');
+      writeFileSync(file, JSON.stringify(spec));
+      return changed(need().downloadsFetch(file)).finally(() => rmSync(dir, { recursive: true, force: true }));
     },
     pause(id) { return changed(need().downloadsAction('pause', id)); },
     resume(id) { return changed(need().downloadsAction('resume', id)); },

@@ -10,6 +10,7 @@ import { findControl, controlEnvironment } from '../server/control-runtime.mjs';
 import { KairosError, appPort, appProgram, applyFrame, chatSaver, createApi, historyOf, loadedModelAddress, newChat, openChat, replyMessage, startApp, userMessage } from './api.mjs';
 import { BANNER, clean, markdownWriter, palette, summary, toolLine } from './render.mjs';
 import { todoCommand } from './todo.mjs';
+import { libraryCommand } from './library.mjs';
 
 const HOST_DIR = resolve(import.meta.dirname, '..');
 /** Commands of the engine tools (Strata's Terminal). `code` is left out: it was never finished there, and plain `kairos` is the agent. */
@@ -37,6 +38,7 @@ ${p.bold('Options')}
 
 ${p.bold('Engine tools')}
   kairos models list         installed models        kairos monitor    live speed and memory
+  kairos library             your model folders, and Hugging Face (kairos library --help)
   kairos doctor              check the engine        kairos launch     guided start
   kairos tools               all of them             kairos TOOL --help
 
@@ -74,7 +76,9 @@ export function parseArgs(argv) {
 async function engineTool(args) {
   const control = findControl({ hostDir: HOST_DIR });
   if (!control) throw new KairosError('The engine tools are not beside this copy of Kairos. Use the installed app (docs/DESKTOP.md).');
-  const env = controlEnvironment(control);
+  // Typed by a person, a download is meant: only then is the switch off that keeps starting and serving from downloading anything.
+  const env = controlEnvironment(control, { acquire: args[0] === 'downloads' });
+  if (args[0] === 'downloads') delete env.STRATA_EXIT_WITH_PARENT;   // it goes on when this command is done
   const watching = WATCHING.includes(args[0]) && !args.some(a => /^(--url|--connection|--help|-h)(=|$)/.test(a));
   const loaded = watching ? await loadedModelAddress(createApi({ base: `http://127.0.0.1:${appPort()}` })) : null;
   if (loaded) Object.assign(env, loaded);
@@ -199,8 +203,8 @@ async function main(argv) {
   if (argv[0] === 'tools') return engineTool(['--help']);
   if (argv[0] === 'code') throw new KairosError('Just run `kairos`: that is the agent.');
   if (ENGINE_COMMANDS.includes(argv[0])) return engineTool(argv);
-  const listing = argv[0] === 'chats' && argv.length === 1, todo = argv[0] === 'todo';
-  let options = parseArgs(listing || todo ? [] : argv);
+  const listing = argv[0] === 'chats' && argv.length === 1, todo = argv[0] === 'todo', library = argv[0] === 'library';
+  let options = parseArgs(listing || todo || library ? [] : argv);
   if (options.help) { console.log(HELP(p)); return 0; }
   if (options.version) { console.log(`Kairos ${JSON.parse(readFileSync(join(HOST_DIR, 'package.json'), 'utf8')).version}`); return 0; }
 
@@ -231,6 +235,10 @@ async function main(argv) {
     return 0;
   }
 
+  if (library) {
+    const typed = text => new Promise(r => { const rl = readline.createInterface({ input: process.stdin, output: process.stdout }); rl.question(text, a => { rl.close(); r(a); }); });
+    return libraryCommand(argv.slice(1), { api, p, folder, ask: typed, interactive: terminal, width: process.stdout.columns ?? 110 });
+  }
   if (todo) {
     const once = text => new Promise(r => { const rl = readline.createInterface({ input: process.stdin, output: process.stdout }); rl.question(text, a => { rl.close(); r(a); }); });
     const code = await todoCommand(argv.slice(1), {

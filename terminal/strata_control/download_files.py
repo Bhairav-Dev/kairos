@@ -14,12 +14,24 @@ Exit codes: 0 every file is whole, 1 a download or a check failed, 2 no source f
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
 
+HF_FILE = re.compile(r"https://huggingface\.co/[\w.-]+/[\w.-]+/resolve/[\w.-]+/[^?#\s]+")
+
+
+def own_url(f: dict) -> str | None:
+    """The address a file of Kairos's model library names itself: a file of a Hugging Face repository, nothing else."""
+    url = str(f.get("url") or "")
+    return url if HF_FILE.fullmatch(url) and ".." not in url else None
+
+
 def urls_for(setup, spec: dict, f: dict) -> list[str]:
     """Where one file of a scan comes from, from its key "family|model|role|name" (the sources are the product's own tables, never in the scan's output)."""
+    if f.get("url"):
+        return [u] if (u := own_url(f)) else []
     parts = str(f.get("key") or "").split("|")
     family, model, role = (parts[0], parts[1], parts[2]) if len(parts) >= 4 else (spec.get("family"), spec.get("model"), f.get("role"))
     name = f["name"]

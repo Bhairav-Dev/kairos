@@ -36,6 +36,24 @@ kairos todo yes 3 · no 3 · say 3 "TEXT" · open 3      answer a job that waits
   a clear `--done-when` helps it most.
 - A chat you are having comes first. After a crash or a restart the open job goes on from its chat. One job may take four hours.
 
+## Model library
+
+Your model folders on any drive, and Hugging Face. The window shows the same under Models > Library.
+
+```text
+kairos library                           every model in your folders: size, what it is, whether the engine runs its type
+kairos library folders add D:\Models     watch a folder; main FOLDER is where downloads go; drop FOLDER leaves its files alone
+kairos library rename 2 "New name"       kairos library move 2 C:\models       kairos library rm 2
+kairos library search qwen 35b --engine  look on Hugging Face; show OWNER/NAME lists the versions; get OWNER/NAME N downloads one
+kairos downloads                         how far downloads are; pause, resume, cancel
+```
+
+- A model that Kairos, or a Strata installed beside it, runs from these files is never renamed, moved or deleted here.
+- A move to another drive reads the copy back and compares it before the original goes. Nothing is ever written over.
+- A delete lists the files and the size first, and needs a typed yes. They go to the Recycle Bin when they fit in it; else only for good, and it says so.
+- The folders of Ollama and LM Studio are left out. A drive that does not answer shows its models as away and slows nothing down.
+- A search sends only the words you typed.
+
 ## Engine tools
 
 Strata's Terminal tools, with Kairos's folders: `kairos models list`, `doctor`, `monitor`, `status`, `logs`, `launch`, `tune`,
