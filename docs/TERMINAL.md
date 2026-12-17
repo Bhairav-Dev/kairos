@@ -27,4 +27,4 @@ left out because it was never finished there; `kairos` is the agent.
 ## Where it lives
 
 `scripts\add-shortcuts.ps1` adds `Documents\Kairos-App\bin` to your PATH. The program is `app/host/cli/`; the engine tools are
-`terminal/` (Strata's, MIT, upstream `68d642d`).
+`terminal/` (Strata's, MIT, upstream v0.2.33, `4f07a6b`).
