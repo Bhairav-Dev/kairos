@@ -58,6 +58,14 @@ the app list. The agent component already ships the terminal parts (node-pty, xt
 - What runs today on the Strata engine: Qwen4, Qwen3.6, Ornith 1.5, Inkling 2 Mini, Ling 3.2, Flash-Next, and fine-tunes of these. Gemma, Llama and others need
   another engine: first through an Ollama that is already installed, as a local connection.
 
+**Watched model folders (asked for on 2026-12-16).** The person names folders, on any drive, and Kairos keeps an eye on them.
+- Every model in them appears in the app by itself, also when it was put there by hand: name, size, what it is, whether the engine can run it.
+- Models can be renamed, moved to another folder and removed in the app. Removing one deletes its files from the drive.
+- Before a delete the app names the files, their size and what else uses them (a word table shared by several models stays). They go to the Recycle Bin when they
+  fit in it; otherwise the app says the delete is for good.
+- A folder that belongs to another program (Ollama, LM Studio, ComfyUI) is marked, because deleting there changes that program too.
+- A drive that is unplugged or does not answer must not slow the app: its models are shown as away.
+
 ## 2. Memory for years
 
 **Today** (`server/cognitive-memory.mjs`): on, but modest. It saves only when the model calls `memory_remember`, or after
