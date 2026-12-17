@@ -7,12 +7,14 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import readline from 'node:readline';
 import { findControl, controlEnvironment } from '../server/control-runtime.mjs';
-import { KairosError, appPort, appProgram, applyFrame, chatSaver, createApi, historyOf, newChat, openChat, replyMessage, startApp, userMessage } from './api.mjs';
+import { KairosError, appPort, appProgram, applyFrame, chatSaver, createApi, historyOf, loadedModelAddress, newChat, openChat, replyMessage, startApp, userMessage } from './api.mjs';
 import { BANNER, clean, markdownWriter, palette, summary, toolLine } from './render.mjs';
 
 const HOST_DIR = resolve(import.meta.dirname, '..');
 /** Commands of the engine tools (Strata's Terminal). `code` is left out: it was never finished there, and plain `kairos` is the agent. */
 export const ENGINE_COMMANDS = ['serve', 'profile', 'doctor', 'components', 'scan', 'downloads', 'models', 'drafting', 'topo', 'engine', 'runtime', 'ops', 'bench', 'timeskip', 'tune', 'presets', 'launch', 'connect', 'status', 'monitor', 'logs', 'connection', 'config'];
+/** Those that look at a running model: they follow the one the app has loaded, unless another server is named. */
+const WATCHING = ['status', 'monitor', 'logs'];
 export const MODES = { ask: 'manual', read: 'plan', auto: 'bypass', chat: 'chat' };
 const MODE_WORDS = { manual: 'ask first', plan: 'read only', bypass: 'auto', chat: 'chat only' };
 export const EFFORTS = ['off', 'low', 'medium', 'high', 'max'];
@@ -67,11 +69,15 @@ export function parseArgs(argv) {
   return out;
 }
 
-function engineTool(args) {
+async function engineTool(args) {
   const control = findControl({ hostDir: HOST_DIR });
   if (!control) throw new KairosError('The engine tools are not beside this copy of Kairos. Use the installed app (docs/DESKTOP.md).');
   const env = controlEnvironment(control);
+  const watching = WATCHING.includes(args[0]) && !args.some(a => /^(--url|--connection|--help|-h)(=|$)/.test(a));
+  const loaded = watching ? await loadedModelAddress(createApi({ base: `http://127.0.0.1:${appPort()}` })) : null;
+  if (loaded) Object.assign(env, loaded);
   const run = spawnSync(control.python, ['-B', join(import.meta.dirname, 'engine_tools.py'), control.dir, ...args], { stdio: 'inherit', env });
+  if (watching && !loaded && run.status === 3 && process.stderr.isTTY) console.error('No model is loaded. Start one with `kairos` and /load, or in the Kairos window.');
   return run.status ?? 1;
 }
 

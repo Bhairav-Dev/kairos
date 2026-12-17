@@ -29,9 +29,17 @@ if (-not $NoCommand -and (Test-Path -LiteralPath (Join-Path $bin 'kairos.cmd')))
   # the raw value, so entries such as %USERPROFILE%\... stay as they were written
   $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
   $path = [string]$key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
-  if (($path -split ';' | ForEach-Object { $_.TrimEnd('\') }) -notcontains $bin) {
-    $key.SetValue('Path', ((@($path.TrimEnd(';')) + $bin | Where-Object { $_ }) -join ';'), 'ExpandString')
+  # Only one Kairos answers to the name: another build's bin folder would come first and keep running the old version.
+  $others = @($path -split ';' | Where-Object { $_ } | Where-Object {
+    $folder = [Environment]::ExpandEnvironmentVariables($_).TrimEnd('\')
+    $folder -ne $bin -and (Test-Path -LiteralPath (Join-Path $folder 'kairos.cmd') -ErrorAction SilentlyContinue)
+  })
+  $kept = @($path -split ';' | Where-Object { $_ -and $others -notcontains $_ })
+  if ($others.Count -or ($kept | ForEach-Object { $_.TrimEnd('\') }) -notcontains $bin) {
+    if (($kept | ForEach-Object { $_.TrimEnd('\') }) -notcontains $bin) { $kept += $bin }
+    $key.SetValue('Path', ($kept -join ';'), 'ExpandString')
     [Environment]::SetEnvironmentVariable('KAIROS_PATH_REFRESH', $null, 'User')   # tells running programs the environment changed
+    foreach ($other in $others) { Write-Host "Took the other build's kairos command off the PATH ($other)." }
     Write-Host "Added the kairos command ($bin). Open a new terminal to use it."
   } else { Write-Host 'The kairos command is already there.' }
   $key.Close()
