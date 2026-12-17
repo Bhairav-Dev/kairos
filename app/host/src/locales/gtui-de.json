@@ -146,5 +146,6 @@
  "q487": "Worttabelle in voller Genauigkeit",
  "q488": "Bei den größeren Versionen etwas näher am Originalmodell (bis zu einige Prozent bei Q4_K_S), bei der kleinsten kein Unterschied.",
  "q489": "Auf diesem PC wird sie von der Festplatte gelesen: Antworten beginnen etwas später.",
- "kbrowser1": "Im Browser: {0}?"
+ "kbrowser1": "Im Browser: {0}?",
+ "kstatus1": "Das Modell arbeitet gerade in einem anderen Chat. Ihrer ist als Nächstes dran…"
 }

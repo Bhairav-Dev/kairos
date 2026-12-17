@@ -146,5 +146,6 @@
  "q487": "Tabela de palavras de precisão total",
  "q488": "Um pouco mais próxima do modelo original nas versões maiores (até alguns por cento no Q4_K_S), sem mudança na menor.",
  "q489": "Neste PC ela é lida do disco: as respostas começam um pouco mais tarde.",
- "kbrowser1": "No navegador: {0}?"
+ "kbrowser1": "No navegador: {0}?",
+ "kstatus1": "O modelo está ocupado com outro chat. O seu é o próximo…"
 }

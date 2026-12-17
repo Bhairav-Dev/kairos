@@ -87,6 +87,7 @@ export function statusWords(frame: StatusFrame, rotation = 0): string {
   switch (frame.code) {
     case 'starting': return tr('Starting…');
     case 'reading-prompt': return tr('Reading your message…');
+    case 'model-busy': return tr('The model is busy with another chat. Yours is next…');
     case 'answering': return tr('Writing the answer…');
     case 'preparing-tool': case 'tool': {
       const verb = typeof a.verb === 'string' && a.verb ? tr(a.verb) : '';

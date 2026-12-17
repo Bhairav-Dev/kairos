@@ -324,6 +324,7 @@ const agent = createAgentBridge({
   proxyBase: `http://127.0.0.1:${PORT}/api/internal/agent-llm`,
   expertSampling: () => samplingFromExpert(store.get().expert),
   // How far a local engine has got (the 2 s /metrics poll), for the agent's stall watchdog: it moves while a long prompt is read.
+  engineQueued: instanceId => Number(native.readyInstances().find(i => i.id === instanceId)?.metrics?.live?.queued) || 0,
   engineProgress: instanceId => engineProgressMark(native.readyInstances().find(i => i.id === instanceId)),
   // #5996: the person's helper time limit (Settings), read when the watchdog looks, so a change applies to helpers already running.
   helperLimitMs: () => (helperLimitMin(store.get().agentChat?.helperLimitMin) ?? 0) * 60_000,

@@ -146,5 +146,6 @@
  "q487": "Full-precision word table",
  "q488": "Slightly closer to the original model on the larger builds (up to a few percent on Q4_K_S), no change on the smallest.",
  "q489": "On this PC it is read from the disk: replies start a little slower.",
- "kbrowser1": "In the browser: {0}?"
+ "kbrowser1": "In the browser: {0}?",
+ "kstatus1": "The model is busy with another chat. Yours is next…"
 }
