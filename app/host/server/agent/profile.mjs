@@ -318,6 +318,13 @@ const THINKING_COMPAT = { supportsStore: false, thinkingFormat: 'chat-template',
 // the same request hides the missing answer and can take six model calls to report it.
 const AGENT_RETRY_POLICY = { mode: 'normal', retryableCodes: ['RATE_LIMIT', 'SERVER', 'TIMEOUT', 'TRANSPORT'], backoff: {} };
 
+/**
+ * Where the person's own skills are looked for besides the Skills page: `agents/skills` in Kairos's folder. ~/.agents/skills belongs to every agent on the
+ * computer: 46 skills of other programs there were 3,200 tokens that the model read before its first word, about tools Kairos does not have.
+ * KAIROS_SHARED_SKILLS=1 uses the shared folder. A project's own .agents/skills is always used.
+ */
+export const kairosAgentsHome = (env = process.env) => (env.KAIROS_SHARED_SKILLS === '1' || !env.STRATA_HOME ? null : join(env.STRATA_HOME, 'agents'));
+
 function hasEnabledSkills(skillsDir) {
   if (!skillsDir || !existsSync(skillsDir)) return true;
   try {
@@ -334,7 +341,7 @@ function hasEnabledSkills(skillsDir) {
   }
 }
 
-export function buildProfile({ local = [], connections = [], gate = true, tools = NO_TOOLS_SETTINGS, skillsDir = null, proxyBase = null, searchMock = null, defaultLocalId = null, workingMemory = false, contextOptimizer = null, visualBrowser = null, cognitiveMemory = null }) {
+export function buildProfile({ local = [], connections = [], gate = true, tools = NO_TOOLS_SETTINGS, skillsDir = null, agentsHome = kairosAgentsHome(), proxyBase = null, searchMock = null, defaultLocalId = null, workingMemory = false, contextOptimizer = null, visualBrowser = null, cognitiveMemory = null }) {
   const providers = {};
   const env = {};
   const routes = [];
@@ -537,7 +544,7 @@ export function buildProfile({ local = [], connections = [], gate = true, tools 
     ...(mcp.length || ownRows.length ? [{ insert: [...mcp, ...ownRows] }] : []),
     ...webRows,
     // The reminder tools would be a second scheduler beside the app's Tasks. The tool groups the person switched off in Settings -> Tools are left out.
-    { id: 'preset-standard', name: '@deepseek-ai/dsh-agent-preset', config: standardPreset({ off: tools.off, search: searchOn, skillsDir, compaction, compactionLimits, modelNames: subagentRoutes.length > 0, skillTool: process.env.STRATA_AGENT_ALL_TOOLS === '1' || hasEnabledSkills(skillsDir) }) },
+    { id: 'preset-standard', name: '@deepseek-ai/dsh-agent-preset', config: standardPreset({ off: tools.off, search: searchOn, skillsDir, agentsHome, compaction, compactionLimits, modelNames: subagentRoutes.length > 0, skillTool: process.env.STRATA_AGENT_ALL_TOOLS === '1' || hasEnabledSkills(skillsDir) }) },
     // Strata names its chats itself; the Harness's own title request would be an extra model call on
     // every first prompt (and, for an API route, an unrequested one).
     { id: 'session-title-llm', disabled: true },

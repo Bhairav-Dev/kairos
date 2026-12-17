@@ -137,5 +137,6 @@
  "q478": "Actualización disponible: v3",
  "q479": "Hay un archivo más reciente (v3) de este modelo. Tu archivo actual sigue funcionando. La actualización descarga {0} y lo reemplaza solo cuando el archivo nuevo está completo y verificado.",
  "q480": "Más tarde",
- "q481": "Es posible que v3 funcione más lento en este PC."
+ "q481": "Es posible que v3 funcione más lento en este PC.",
+ "kbrowser1": "En el navegador: {0}?"
 }

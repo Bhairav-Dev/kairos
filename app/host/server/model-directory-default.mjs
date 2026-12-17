@@ -3,16 +3,17 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { posix, win32 } from 'node:path';
 import { utf8Script } from './powershell-utf8.mjs';
+import { windowsFolder } from './windows-folders.mjs';
 
 /** Resolve the user's Documents folder without evaluating shell configuration. */
-export function defaultModelDirectory({platform=process.platform,home=homedir(),env=process.env,read=readFileSync,windowsDocuments=()=>execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',utf8Script("[Environment]::GetFolderPath('MyDocuments')")],{encoding:'utf8',timeout:5000,windowsHide:true}).trim()}={}) {
+export function defaultModelDirectory({platform=process.platform,home=homedir(),env=process.env,read=readFileSync,windowsDocuments=()=>windowsFolder('MyDocuments')??execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',utf8Script("[Environment]::GetFolderPath('MyDocuments')")],{encoding:'utf8',timeout:5000,windowsHide:true}).trim()}={}) {
  const path=platform==='win32'?win32:posix;
  if(env.STRATA_MODELS_DIR)return path.resolve(env.STRATA_MODELS_DIR);
  return path.join(documentsFolder({platform,home,env,read,windowsDocuments}),'Strata','Models');
 }
 
 /** The user's Documents folder as this system names it (Linux: XDG_DOCUMENTS_DIR, so "Dokumente" on a German desktop), else <home>/Documents. */
-export function documentsFolder({platform=process.platform,home=homedir(),env=process.env,read=readFileSync,windowsDocuments=()=>execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',utf8Script("[Environment]::GetFolderPath('MyDocuments')")],{encoding:'utf8',timeout:5000,windowsHide:true}).trim()}={}) {
+export function documentsFolder({platform=process.platform,home=homedir(),env=process.env,read=readFileSync,windowsDocuments=()=>windowsFolder('MyDocuments')??execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',utf8Script("[Environment]::GetFolderPath('MyDocuments')")],{encoding:'utf8',timeout:5000,windowsHide:true}).trim()}={}) {
  const path=platform==='win32'?win32:posix;
  let documents=env.STRATA_DOCUMENTS_DIR;
  if(!documents&&platform==='win32'){try{documents=windowsDocuments();}catch{} }

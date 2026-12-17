@@ -120,6 +120,8 @@ const BROWSER_VERBS = {
   browser_set_viewport: ['Resizing browser viewport', 'Resized browser viewport', "Couldn't resize viewport"],
   browser_inspect_design: ['Inspecting page design', 'Inspected page design', "Couldn't inspect page design"],
   browser_update_html: ['Updating live HTML preview', 'Updated live HTML preview', "Couldn't update HTML preview"],
+  browser_handover: ['Handing the page to you', 'Handed the page to you', "Couldn't open the window"],
+  browser_dialog: ['Answering the page', 'Answered the page', "Couldn't answer the page"],
   browser_snapshot: ['Looking at the page', 'Looked at the page', "Couldn't look at the page"],
   browser_take_screenshot: ['Looking at the page', 'Looked at the page', "Couldn't look at the page"],
   browser_evaluate: ['Running a small program on the page', 'Ran a small program on the page', "Couldn't run the program on the page"],
@@ -159,9 +161,23 @@ export function toolVerb(name, state) {
   const v = verbsFor(name).verbs;
   return state === 'error' ? v[2] : state === 'done' ? v[1] : v[0];
 }
+/**
+ * One step on a web page in words ("click “Delete web-1”"), or null for a step that says enough by itself. The model names an element by its number: a person who
+ * is asked has to know which button that is. A password is never shown.
+ */
+export function pageStep(tool, args, page = null) {
+  const el = args.ref ? page?.element?.(args.ref) : null, what = el?.name ? `“${clip(el.name, 80)}”` : args.ref ? `@${String(args.ref).replace(/^@/, '')}` : 'a place on the page';
+  if (tool === 'browser_click') return `click ${what}${el && ['checkbox', 'radio', 'link'].includes(el.role) ? ` (${el.role})` : ''}`;
+  if (tool === 'browser_type') return el?.role === 'password' ? `type a password into ${what}` : `write “${clip(String(args.text ?? ''), 80)}” into ${what}${args.submit ? ' and press Enter' : ''}`;
+  if (tool === 'browser_press') return `press ${clip(String(args.key ?? ''), 30)}`;
+  if (tool === 'browser_dialog') { const asked = page?.question?.(); return `${args.accept === true ? 'OK' : 'Cancel'}${asked ? `: “${clip(asked, 120)}”` : ' on what the page asks'}`; }
+  return null;
+}
+
 /** The ToolCall fields the card needs, from one Harness tool call. */
-export function presentTool({ callId, name, args, reason = null }) {
-  const scope = toolScope(name);
+export function presentTool({ callId, name, args, reason = null, page = null }) {
+  const scope = toolScope(name), step = name.startsWith(VISUAL_BROWSER_PREFIX) ? pageStep(name.slice(VISUAL_BROWSER_PREFIX.length), args, page) : null;
+  if (step) return { id: callId, name, args, preview: clip(step, 600), effect: clip(step, 400), scope, verb: toolVerb(name, 'running'), target: clip(step, 300), ask: { id: 'browser-step', params: [clip(step, 200)] } };
   const words = WORDS[name]?.(args);
   const preview = scope === 'shell' && !words ? args.command ?? ''
     : scope === 'write' ? args.file_path ?? args.path ?? args.filePath ?? ''
@@ -244,7 +260,8 @@ export class TurnProjector {
    * `catchUp` is for a turn followed only after it began (one the Harness started by itself): a committed reply no live frame carried is
    * shown whole, because its stream went by before anyone listened.
    */
-  constructor({ startedAt = Date.now(), policy = 'ask', window = 0, catchUp = false } = {}) {
+  constructor({ startedAt = Date.now(), policy = 'ask', window = 0, catchUp = false, page = null } = {}) {
+    this.page = page;                // names what a ref on the open web page stands for
     this.startedAt = startedAt;
     this.catchUp = catchUp;
     this.window = Number(window) || 0;   // the model's window, for the figures in the line that says the chat was summarised
@@ -398,7 +415,7 @@ export class TurnProjector {
       case 'tool/call': {
         if (NO_CARD.has(d.name)) break;
         const args = parseArguments(d.arguments);
-        const card = { ...presentTool({ callId: d.callId, name: d.name, args }), state: 'running' };
+        const card = { ...presentTool({ callId: d.callId, name: d.name, args, page: this.page }), state: 'running' };
         this.tools.set(d.callId, { card, calledAt: e.time });
         const draft = this.composing.get(d.callId);
         this.composing.delete(d.callId);
@@ -414,7 +431,7 @@ export class TurnProjector {
         if (this.policy === 'never') break;
         const entry = this.tools.get(d.callId);
         this.#status({ phase: 'approval', code: 'waiting-approval', text: 'Waiting for your answer…', args: { tool: entry?.card.name ?? '' } });
-        const patch = { state: 'proposed', effect: clip(d.reason ?? entry?.card.effect ?? 'Needs your approval.', 400) };
+        const patch = { state: 'proposed', effect: clip((entry?.card.ask?.id === 'browser-step' ? entry.card.effect : d.reason ?? entry?.card.effect) ?? 'Needs your approval.', 400) };
         const frame = this.#card(d.callId, patch);
         if (frame) out.push(frame);
         break;

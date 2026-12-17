@@ -27,6 +27,7 @@ import { agentWindowVerdict, agentWindowNote } from './agent/agent-window.mjs';
 import { skipAutoTitle } from './title-policy.mjs';
 import { connectionReasoningEfforts, mcpSkippedNotices, setCompactionChoice, compactionNumber, thresholdRatio, headroomFraction, compactionThreshold, localOutputBudget, DEFAULT_THRESHOLD_RATIO, DEFAULT_HEADROOM_FRACTION } from './agent/profile.mjs';
 import { createAgentTools } from './agent/tools-settings.mjs';
+import { createWarmUp } from './agent/warm-up.mjs';
 import { withPlainStatus } from './agent/status.mjs';
 import { findBrowser, findPlaywrightMcp } from './agent/browser-probe.mjs';
 import { createVisualBrowserManager } from './visual-browser.mjs';
@@ -204,13 +205,17 @@ if (control) {
   };
 }
 const fileDownloads=createDownloads({control});
-const native=createNativeControl({control,beforeUpdate:()=>agent.prepareForUpdate(),afterUpdate:()=>agent.resumeAfterUpdate(),ready:bundledEngine,appUpdater,hardwareProbe:()=>(hardware.cachedHardware()?.gpus??[]).map((g,n)=>({index:g.index??n,vram_gb:g.vramGb})),directory:store.DATA_DIR,modelsDirectory:()=>store.MODELS_DIR,nativeDataDirectory:store.nativeDataDirectory,beforeLoad:async()=>{if(models.REAL&&models.library().loaded){if(serving.state().requests.some(r=>runtimeModels.state().instances.some(i=>i.id===r.instanceId)&&["queued","generating"].includes(r.state)))throw new Error("Finish requests before switching engines.");await models.unload();runtimeState();}},requests:()=>serving.state().requests,changed:value=>hub.send('native',value)});
+/** Set once the agent exists (below): the standing text is read when a model is loaded. */
+let warmUp=null;
+const native=createNativeControl({control,beforeUpdate:()=>agent.prepareForUpdate(),afterUpdate:()=>agent.resumeAfterUpdate(),ready:bundledEngine,appUpdater,hardwareProbe:()=>(hardware.cachedHardware()?.gpus??[]).map((g,n)=>({index:g.index??n,vram_gb:g.vramGb})),directory:store.DATA_DIR,modelsDirectory:()=>store.MODELS_DIR,nativeDataDirectory:store.nativeDataDirectory,beforeLoad:async()=>{if(models.REAL&&models.library().loaded){if(serving.state().requests.some(r=>runtimeModels.state().instances.some(i=>i.id===r.instanceId)&&["queued","generating"].includes(r.state)))throw new Error("Finish requests before switching engines.");await models.unload();runtimeState();}},requests:()=>serving.state().requests,changed:value=>{hub.send('native',value);warmUp?.note();}});
 /* The agent: chats become DeepSeek Harness sessions when that component is installed. It is a separate
    pinned component (STRATA_HARNESS_DIR), not part of this host, so its absence is a visible capability
    state and the chat falls back to the direct path with a notice, never silently to another model. */
 // What the person chose in Settings -> Tools (tool groups, web search service and key, the browser, their own tools).
 const llmProxy = createLlmProxy({ targetOf: key => agent.llmTarget(key), samplingNow: () => samplingFromExpert(store.get().expert), onMarker: marker => agent.noteToolMarker(marker) });
-const agentTools = createAgentTools({ read: () => store.get().agentTools, write: value => store.update({ agentTools: value }), dataDir: store.DATA_DIR, browser: () => ({ ...findBrowser(), cli: findPlaywrightMcp(agent.harnessDir()) }) });
+// Helper assistants work on parts of a task at the same time. One model on one graphics card answers one at a time, and their tools are 2,100 tokens the model reads first:
+// they are off until the person turns them on in Settings -> Tools.
+const agentTools = createAgentTools({ defaultOff: ['helpers'], read: () => store.get().agentTools, write: value => store.update({ agentTools: value }), dataDir: store.DATA_DIR, browser: () => ({ ...findBrowser(), cli: findPlaywrightMcp(agent.harnessDir()) }) });
 agentTools.ensureFile();
 const visionProbe = createVisionProbe();
 /** The model APIs as the chat picker sees them: each model says whether it reads pictures (what the person ticked, else what the server answered). Unanswered models are asked in the background. */
@@ -243,6 +248,7 @@ const visualBrowser = createVisualBrowserManager({
     ...(shellBridgePort ? [shellBridgePort] : []),
   ],
   publish: view => hub.send('browser-view', view),
+  busy: () => agent.status().activeTurns > 0,
 });
 const activeVisualTurns = new Map();
 let latestVisualChatId = null;
@@ -309,6 +315,7 @@ const agent = createAgentBridge({
   visualBrowser: () => (visualBrowser.available().found
     ? { api: `http://127.0.0.1:${PORT}/api/visual-browser`, token: visualBrowserToken }
     : null),
+  openPage: chatId => ({ element: ref => visualBrowser.element(chatId, ref), question: () => visualBrowser.question(chatId) }),
   cognitiveMemory: () => (process.env.STRATA_AGENT_MEMORY === '0'
     ? null
     : { api: `http://127.0.0.1:${PORT}/api/internal/memory`, token: cognitiveMemoryToken }),
@@ -339,6 +346,14 @@ const agent = createAgentBridge({
     mcpTimeoutS: i.mcpTimeoutS ?? null,
   })),
   connections: () => modelProviders.withSecrets().map(c => ({ ...c, models: c.models.map(m => ({ ...m, vision: readsPicturesByDefault(m, visionProbe.known(c, m.id)), reasoning: m.reasoning ?? visionProbe.knownThinks(c, m.id) ?? null })) })),
+  log: line => console.log(line),
+});
+if (process.env.KAIROS_READ_AHEAD !== '0') warmUp = createWarmUp({
+  agent,
+  ready: () => (agent.status().state === 'unavailable' ? [] : native.readyInstances()),
+  workspace: () => WORKSPACE,
+  thinking: () => store.get().lastThinking ?? 'Medium',            // the level is the first thing the model reads: another level means reading it all again
+  busy: () => agent.status().activeTurns > 0 || serving.state().requests.some(r => ['queued', 'generating'].includes(r.state)),
   log: line => console.log(line),
 });
 // The person's choice of when the assistant summarises an old part of a chat, before the first profile is written.
@@ -813,6 +828,7 @@ async function runAgentTurn({ res, controller, chatId, body, message, workspaceI
     const researchLine = /^\/research(?:\s+([\s\S]*))?$/i.exec(message.trim());
     // "/compact" summarises the older messages of this chat now (it used to go to the model as text, which answered it as a question).
     const compactLine = /^\/compact\s*$/i.test(message.trim());
+    if (typeof body.thinking === 'string' && body.thinking !== store.get().lastThinking) store.update({ lastThinking: body.thinking });   // the level the next load reads ahead for (warm-up.mjs)
     const turnOptions = { chatId, message, workspacePath: cwd, choice, images, mode: typeof body.mode === 'string' ? body.mode : null, thinking: typeof body.thinking === 'string' ? body.thinking : null, thinkingBudget: Number.isFinite(body.thinkingBudget) ? body.thinkingBudget : 0, history: Array.isArray(body.history) ? body.history : [], onFrame: write, signal: controller.signal };
     const result = typeof body.planId === 'string' && body.message === '/plan start' ? await agent.planGoal({ ...turnOptions, planId: body.planId })
       : compactLine ? await agent.compactCommand(turnOptions)
@@ -3132,7 +3148,7 @@ const shutdown = async () => {
   // #6661: drain any in-flight or queued chat saves to disk before tearing down sockets and exiting.
   await drainChatStore(chatStore, { inFlight: inFlightChatSaves, timeoutMs: CHAT_DRAIN_MS });
   server.closeAllConnections?.();
-  await Promise.allSettled([localShare.stop(),cloudflare.stop(),native.close(),agent.close(),visualBrowser.close()]);
+  await Promise.allSettled([localShare.stop(),cloudflare.stop(),native.close(),warmUp?.close(),agent.close(),visualBrowser.close()]);
   cognitiveMemoryStore.close();
   workspaceIndexManager.close();
   await drainChatStore(chatStore, { timeoutMs: 1000 });

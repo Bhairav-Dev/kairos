@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto';
 const RECENT_RESULTS = 64;
 const REPEATED_RESULT_LIMIT = 4;
 const STEPS_WITHOUT_PROGRESS = 12;
+/** A step on a web page answers with what it changed, so a button of a repeated job answers the same each time. It counts as a loop only when nothing else moved either. */
+const PAGE_TOOL = /^mcp__(?:strata-visual-browser|browser)__/;
 const WAIT_TOOLS = new Set(['job_wait', 'wait_for_job', 'wait_for_subagent']);
 const THINKING_WINDOW = 4096;
 const THINKING_CHECK_EVERY = 768;
@@ -136,7 +138,7 @@ export class ProgressGuard {
         this.recent.delete(key);
         this.recent.set(key, prior + 1);
         if (this.recent.size > RECENT_RESULTS) this.recent.delete(this.recent.keys().next().value);
-        if (prior + 1 >= REPEATED_RESULT_LIMIT) this.repeated = true;
+        if (prior + 1 >= REPEATED_RESULT_LIMIT && (!PAGE_TOOL.test(call.name) || this.withoutProgress >= 2)) this.repeated = true;
         else if (prior === 0 && !message.isError) {
           if (call.name === 'edit' || call.name === 'write') this.fileChanges++;
           this.progress();

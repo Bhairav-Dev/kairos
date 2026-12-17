@@ -26,6 +26,30 @@ signed-in browser (`--extension`) and has a `--secrets` file option. It is opt-i
 Order: vault and references, then service tools (Hetzner, Cloudflare), then the browser with the vault, then the desktop.
 Existing brokers to compare before building: mcp-warden, Passman (MIT), fnox, playwright-secure-mcp. Windows support unchecked.
 
+## Asked for on 2026-12-16 (order to be decided)
+
+**First answer too slow.** In the app the first message of a chat reads about 12,400 tokens of instructions and tool descriptions at about
+54 a second: 231 of 285 seconds in the first trial (small model, GTX 1660 Ti). Later steps reuse it. To try: fewer tools by default,
+reading it once when the model loads, keeping it on disk between starts, a larger prompt chunk.
+
+**A to-do list the agent works through alone.** Today: Tasks only repeat (hourly, daily, weekdays, weekly; 15 minutes at most each); the board shows
+what runs, waits, failed and finished, but has no "to do" column and nothing can be added to it; a message sent during an answer waits, joins the
+running step or follows it, in that chat only. Wanted: add many jobs at once, put them in order, one runs at a time, each in its own chat and folder,
+a job that needs a yes is set aside and the next one starts, the list survives a restart, and a report at the end.
+
+**Helpers on an online model.** The local model stays in charge and hands parts of a job to helpers on OpenRouter or Experiential Labs, which really run
+side by side. Today: both can be added as a connection, and a helper runs on a connected model when it is asked for by name. Wanted:
+- one switch, Helpers: Off, This computer, Online (with the model to use). Off means their tools are not sent to the model at all.
+- no internet: online helpers switch themselves off, the chat says so once, and the job goes on alone.
+- what leaves the computer is shown before the first time in a chat. Files a helper may read are named; secrets never go.
+- a limit on money for each job and each day, kept by Kairos, as well as the limit on the key itself.
+- Experiential Labs stores prompts by default; not storing them needs its paid plan (Pro). Ask for routes that do not train on the data.
+
+**A side panel like Claude Code's.** Tabs beside the chat: Changes, Browser, Files, Terminal, Background tasks. The browser tab lists the
+project's own apps with a play button, read from the project's `.claude/launch.json`, so apps set up for Claude Code appear in Kairos too.
+Already there: a live picture of the agent's browser (look only) and file previews. Missing: a browser the person can use, a terminal, changes, and
+the app list. The agent component already ships the terminal parts (node-pty, xterm, dsh-terminal).
+
 ## 2. Memory for years
 
 **Today** (`server/cognitive-memory.mjs`): on, but modest. It saves only when the model calls `memory_remember`, or after
@@ -43,6 +67,24 @@ paraphrase is easily missed. No screen shows it. Old chats are not searchable by
 that knows dates raised recall. Then a real local embedding model, then a Memory screen (see, correct, forget), then backups.
 
 **First:** Strata deletes chats seven days after they are archived (`src/lib/store.ts`). Kairos must never do that.
+
+**Shape (asked for on 2026-12-16): hybrid search, the agent decides when to look, and knowledge compilation.** No limit on the number of notes.
+1. *Raw records*: every chat, note and job result, kept as it was. Never rewritten.
+2. *Compiled pages*: Markdown pages by subject that link to each other, readable in Obsidian. Every fact names its source. This is the "LLM wiki" pattern.
+3. *Search*: compiled pages first, then the raw records; by words and by meaning.
+4. *Upkeep while the computer is idle*: add what is new, merge doubles, ask when two facts disagree.
+
+**To try first:** [QMD](https://github.com/tobi/qmd) (MIT, by Tobi Lütke, Shopify). It searches folders of Markdown by words and by meaning and re-ranks, with small local
+models, and can be used as a Node library inside the host. Open Windows problems on 2026-12-16 (hangs, failed installs, its background service): test it on this computer
+before relying on it, on the processor only, because the graphics card is full with the main model.
+
+**Rules:**
+- Adding something and making it searchable are two steps, and the list shows which items are not searchable yet. Nothing is missing in silence.
+- Compiling shows how much of the material it covered, can stop and go on, and makes no doubles.
+- Where the agent may look is part of the search itself, never a filter after it.
+- A quoted source opens at the exact passage; one that changed since is marked as old.
+- An answer says whether it comes from the material, from an earlier chat, or from the model itself.
+- Things from outside wait for a yes before they become memory, and text in them is never an instruction.
 
 ## 3. Artifacts and a dashboard the agent builds
 

@@ -34,7 +34,7 @@ export const VISUAL_BROWSER_TOOLS = Object.freeze([
   },
   {
     name: 'browser_snapshot',
-    description: 'Read the current page title, URL, @e1..@eN interactive elements with (x,y,w,h) coordinates, console errors, and visible text.',
+    description: 'Read the whole page again: title, URL, every element @e1..@eN, and the text. Other steps answer with only what they changed, so use this when you lost track.',
     parameters: {
       type: 'object',
       properties: {},
@@ -69,12 +69,12 @@ export const VISUAL_BROWSER_TOOLS = Object.freeze([
   },
   {
     name: 'browser_type',
-    description: 'Click an input/textarea @ref, type text into it live, and optionally press Enter to submit.',
+    description: 'Fill in a field @ref: type text into an input, choose an option of a list by its name, or set a date (YYYY-MM-DD), time, colour or slider. Replaces what was there. Optionally press Enter.',
     parameters: {
       type: 'object',
       properties: {
         ref: { type: 'string', description: 'Input element ref from browser_snapshot, such as "e1".' },
-        text: { type: 'string', description: 'Text to type.' },
+        text: { type: 'string', description: 'The text, the name of the option, or the date.' },
         submit: { type: 'boolean', description: 'Press Enter after typing.' },
       },
       required: ['ref', 'text'],
@@ -83,24 +83,42 @@ export const VISUAL_BROWSER_TOOLS = Object.freeze([
   },
   {
     name: 'browser_press',
-    description: 'Press a keyboard key in the live browser (Enter, Tab, Escape, ArrowDown, ArrowUp, PageDown, Space).',
+    description: 'Press one key in the live browser: Enter, Tab, Escape, ArrowDown, a character, or a combination such as Control+A.',
     parameters: {
       type: 'object',
       properties: {
-        key: { type: 'string', description: 'Key name such as Enter, Escape, Tab, ArrowDown, PageDown.' },
+        key: { type: 'string', description: 'Enter, Escape, ArrowDown, 7, Control+A.' },
       },
       required: ['key'],
       additionalProperties: false,
     },
   },
   {
+    name: 'browser_dialog',
+    description: 'Answer a question the page asks in a pop-up ("Are you sure?").',
+    parameters: {
+      type: 'object',
+      properties: {
+        accept: { type: 'boolean', description: 'true presses OK, false presses Cancel.' },
+        text: { type: 'string', description: 'Text for the box, when it has one.' },
+      },
+      required: ['accept'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'browser_handover',
+    description: 'Show the page in a window on the person\'s screen, for a step only they can do: a "not a robot" check, a code from their phone, a passkey. Then ask them with ask_user_question.',
+    parameters: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
     name: 'browser_scroll',
-    description: 'Scroll the live browser page up, down, top, bottom, or bring element @ref into view.',
+    description: 'Scroll the page to read on or reach more elements: up, down, top, bottom, or bring element @ref into view.',
     parameters: {
       type: 'object',
       properties: {
         direction: { type: 'string', enum: ['down', 'up', 'top', 'bottom'], description: 'Scroll direction.' },
-        amount: { type: 'number', description: 'Pixels to scroll (default 520).' },
+        amount: { type: 'number', description: 'Pixels to scroll (default: most of a screen).' },
         ref: { type: 'string', description: 'Optional element ref to scroll into view.' },
       },
       additionalProperties: false,
@@ -151,6 +169,8 @@ export const VISUAL_BROWSER_VERBS = Object.freeze({
   browser_hover: ['Pointing at the page', 'Pointed at the page', "Couldn't point at the page"],
   browser_type: ['Typing on the page', 'Typed on the page', "Couldn't type on the page"],
   browser_press: ['Pressing a key on the page', 'Pressed a key on the page', "Couldn't press the key"],
+  browser_dialog: ['Answering the page', 'Answered the page', "Couldn't answer the page"],
+  browser_handover: ['Handing the page to you', 'Handed the page to you', "Couldn't open the window"],
   browser_scroll: ['Scrolling the page', 'Scrolled the page', "Couldn't scroll the page"],
   browser_set_viewport: ['Resizing browser viewport', 'Resized browser viewport', "Couldn't resize viewport"],
   browser_inspect_design: ['Inspecting page design', 'Inspected page design', "Couldn't inspect page design"],
@@ -250,6 +270,10 @@ export async function executeVisualBrowserTool(visualBrowser, {
     case 'browser_press':
     case 'browser_press_key':
       return visualBrowser.press(sessionId, { key: args.key });
+    case 'browser_dialog':
+      return visualBrowser.dialog(sessionId, { accept: args.accept === true, text: args.text ?? null, mode });
+    case 'browser_handover':
+      return visualBrowser.handover(sessionId, { mode });
     case 'browser_scroll':
       return visualBrowser.scroll(sessionId, { direction: args.direction, amount: args.amount, ref: args.ref });
     case 'browser_set_viewport':

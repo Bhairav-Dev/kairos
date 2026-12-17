@@ -27,6 +27,7 @@ export function askQuestion(ask: Ask): string {
     case 'install': return tr("Install packages with {0}?", p);
     case 'stop-task': return tr("Stop a background task?");
     case 'open-page': return tr("Open the web page {0}?", p);
+    case 'browser-step': return tr("In the browser: {0}?", p);
     case 'use-tool': return tr("Use the connected tool {0}?", p);
     default: return tr("Use the tool {0}?", p);
   }
@@ -58,6 +59,7 @@ export function askIcon(ask: Ask): IconName {
   if (ask.id.startsWith('open-')) return ask.id === 'open-page' ? 'link' : 'folder';
   if (ask.id === 'delete') return 'trash';
   if (['create-file', 'write-file', 'change-file', 'copy', 'move', 'rename'].includes(ask.id)) return 'file';
+  if (ask.id === 'browser-step') return 'link';
   if (ask.id === 'create-folder') return 'folder-plus';
   if (['run-program', 'run-script', 'run-steps', 'run-command', 'git', 'install'].includes(ask.id)) return 'bolt';
   return 'tool';

@@ -17,11 +17,14 @@ import { win32, posix } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { documentsFolder } from './model-directory-default.mjs';
 import { utf8Script } from './powershell-utf8.mjs';
+import { windowsFolder } from './windows-folders.mjs';
 
 /** Windows: the Roaming and Local AppData folders as the SYSTEM names them. A folder redirected to another drive (a corporate Known Folder redirect, #7768) is not under <home>\AppData, and it is the account's own, not a sandbox's. */
 let askedWindows = null;       // the answer does not change while the process runs, and asking starts a PowerShell
 export function windowsKnownFolders() {
   if (askedWindows) return askedWindows;
+  const roaming = windowsFolder('ApplicationData'), local = windowsFolder('LocalApplicationData');
+  if (roaming && local) return askedWindows = { appData: roaming, localAppData: local };
   const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', utf8Script("[Environment]::GetFolderPath('ApplicationData'); [Environment]::GetFolderPath('LocalApplicationData')")], { encoding: 'utf8', timeout: 5000, windowsHide: true });
   const [appData, localAppData] = out.split(/\r?\n/).map(s => s.trim());
   return askedWindows = { appData: win32.isAbsolute(appData ?? '') ? appData : null, localAppData: win32.isAbsolute(localAppData ?? '') ? localAppData : null };

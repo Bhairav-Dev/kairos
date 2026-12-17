@@ -7,15 +7,21 @@
  * (WCAG contrast, horizontal overflow, text clipping, tap targets, typography hierarchy, and console errors).
  */
 
+import { SET_TYPES, elementOf, fieldFormat } from './visual-browser-fields.mjs';
+
 /** Browser-evaluated script that tags interactive & landmark elements with `data-strata-ref="e1"..` and returns snapshot data. */
+const JSON_FORMATS = JSON.stringify(Object.fromEntries(SET_TYPES.filter(t => t !== 'range' && t !== 'color').map(t => [t, fieldFormat(t)])));
 export const SNAPSHOT_EXPRESSION = `(() => {
   const clean = (s, max = 140) => String(s ?? '').replace(/\\s+/g, ' ').trim().slice(0, max);
   const vw = window.innerWidth || document.documentElement.clientWidth || 1280;
   const vh = window.innerHeight || document.documentElement.clientHeight || 800;
 
-  for (const old of document.querySelectorAll('[data-strata-ref]')) {
-    old.removeAttribute('data-strata-ref');
-  }
+  // A ref stays with its element for as long as the page is open: a later report names only what changed, and @e7 is still the same button.
+  const memory = window.__strataRefs ??= { next: 0, page: Math.random().toString(36).slice(2), of: new WeakMap(), els: {}, signs: {}, blocks: new WeakMap(), nextBlock: 0 };
+  // Many consoles draw their controls inside web components: those have a document of their own each.
+  const roots = [document];
+  for (let i = 0; i < roots.length && i < 400; i++) for (const el of roots[i].querySelectorAll('*')) if (el.shadowRoot) roots.push(el.shadowRoot);
+  const all = selector => roots.flatMap(r => Array.from(r.querySelectorAll(selector)));
 
   const interactiveSelector = [
     'a[href]',
@@ -42,7 +48,7 @@ export const SNAPSHOT_EXPRESSION = `(() => {
     const style = window.getComputedStyle(el);
     if (style.display === 'none' || style.visibility === 'hidden' || parseFloat(style.opacity || '1') < 0.03) return false;
     const r = el.getBoundingClientRect();
-    return r.width >= 4 && r.height >= 4 && r.bottom > -vh * 2 && r.top < vh * 6;
+    return r.width >= 4 && r.height >= 4;
   };
 
   const roleOf = (el) => {
@@ -66,7 +72,7 @@ export const SNAPSHOT_EXPRESSION = `(() => {
       const refText = labelledBy.split(/\\s+/).map(id => document.getElementById(id)?.innerText || '').join(' ');
       if (clean(refText)) return clean(refText);
     }
-    if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+    if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) {
       if (el.labels?.length) {
         const l = clean(Array.from(el.labels).map(x => x.innerText).join(' '));
         if (l) return l;
@@ -82,18 +88,25 @@ export const SNAPSHOT_EXPRESSION = `(() => {
 
   const seen = new Set();
   const elements = [];
-  let seq = 0;
+  const redrawn = new Map();
+  const signOf = el => [el.tagName, el.type ?? '', roleOf(el), labelOf(el), el.name ?? '', el.getAttribute('href') ?? ''].join('|');
+  const refOf = el => {
+    let ref = memory.of.get(el);
+    if (!ref) { ref = redrawn.get(el) ?? 'e' + (++memory.next); memory.of.set(el, ref); memory.els[ref] = new WeakRef(el); }
+    memory.signs[ref] = signOf(el);
+    if (el.getAttribute('data-strata-ref') !== ref) el.setAttribute('data-strata-ref', ref);
+    return ref;
+  };
 
-  const pushCandidate = (el, interactive) => {
-    if (seen.has(el) || elements.length >= 75 || !isVisible(el)) return;
-    seen.add(el);
-    const r = el.getBoundingClientRect();
-    const ref = 'e' + (++seq);
-    el.setAttribute('data-strata-ref', ref);
+  const pushCandidate = (box, interactive) => {
+    if (seen.has(box) || elements.length >= LIMIT || !isVisible(box)) return;
+    seen.add(box);
+    const r = box.getBoundingClientRect(), ref = refOf(box);
+    const el = box instanceof HTMLLabelElement ? box.control : box;      // a styled tick box: the label is what is seen and clicked, the control says what it is
     const item = {
       ref,
       tag: el.tagName.toLowerCase(),
-      role: roleOf(el),
+      role: pointed.has(el) ? 'clickable' : roleOf(el),
       name: labelOf(el),
       interactive,
       inViewport: r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw,
@@ -106,19 +119,93 @@ export const SNAPSHOT_EXPRESSION = `(() => {
     };
     if (el instanceof HTMLAnchorElement && el.href) item.href = el.href.slice(0, 240);
     if ((el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) && el.type !== 'password') {
-      if (el.value) item.value = clean(el.value, 100);
+      if (el.value && !/^(checkbox|radio|button|submit|reset)$/.test(el.type)) item.value = clean(el.value, 100);
       if ('placeholder' in el && el.placeholder) item.placeholder = clean(el.placeholder, 80);
     }
+    if (el instanceof HTMLSelectElement) {
+      item.value = clean(Array.from(el.selectedOptions, o => o.label || o.text).join(', '), 100);
+      item.options = Array.from(el.options, o => clean(o.label || o.text, 60)).filter(Boolean).slice(0, 25);
+      if (el.options.length > 25) item.moreOptions = el.options.length - 25;
+    }
+    if (el instanceof HTMLInputElement && !el.value && ${JSON_FORMATS}[el.type]) item.format = ${JSON_FORMATS}[el.type];
+    if ('validationMessage' in el && el.required) item.required = true;
+    try { if (el.matches(':user-invalid') && el.validationMessage) item.problem = clean(el.validationMessage, 160); } catch { /* an older browser */ }
     if ('disabled' in el && el.disabled) item.disabled = true;
     if (el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio')) item.checked = el.checked;
     elements.push(item);
   };
 
-  for (const el of document.querySelectorAll(interactiveSelector)) pushCandidate(el, true);
-  for (const el of document.querySelectorAll(landmarkSelector)) {
-    if (elements.length >= 75) break;
+  const LIMIT = 75;
+  const pointed = new Set();
+  const controls = new Set(all(interactiveSelector).filter(isVisible));
+  for (const label of all('label')) if (label.control && ['checkbox', 'radio', 'file'].includes(label.control.type) && !controls.has(label.control) && isVisible(label)) controls.add(label);
+  // Things that are plainly made to be clicked and say so only with the hand pointer.
+  let looked = 0;
+  for (const el of all('div, span, li, td, tr, p, img, svg')) {
+    if (++looked > 4000) break;
+    const r = el.getBoundingClientRect();
+    if (r.bottom < -vh || r.top > vh * 2 || r.width < 4 || r.height < 4 || getComputedStyle(el).cursor !== 'pointer') continue;
+    const up = el.parentElement;
+    if ((up && getComputedStyle(up).cursor === 'pointer') || el.closest(interactiveSelector) || el.querySelector(interactiveSelector) || !isVisible(el)) continue;
+    pointed.add(el); controls.add(el);
+  }
+  // A long page has more than fits: the ones in view come first, then the nearest. Scrolling brings the others.
+  const away = el => { const r = el.getBoundingClientRect(); return r.bottom < 0 ? -r.bottom : r.top > vh ? r.top - vh : 0; };
+  let listed = Array.from(controls);
+  const leftOut = Math.max(0, listed.length - LIMIT);
+  if (leftOut) { const near = new Set(listed.map((el, i) => [away(el), i, el]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, LIMIT).map(x => x[2])); listed = listed.filter(el => near.has(el)); }
+  listed.sort((a, b) => a === b ? 0 : a.compareDocumentPosition(b) & 4 ? -1 : 1);
+  // Many pages draw a whole list again after each change. A button that is plainly the same one (the only one of that name, before and now) keeps its ref; two
+  // of the same name do not, because the ref could then mean the button of another row.
+  const gone = new Map(), fresh = new Map(), add = (map, key, value) => { if (map.has(key)) map.get(key).push(value); else map.set(key, [value]); };
+  for (const [ref, w] of Object.entries(memory.els)) if (!w.deref()?.isConnected && memory.signs[ref]) add(gone, memory.signs[ref], ref);
+  if (gone.size) {
+    for (const el of controls) add(fresh, signOf(el), el);
+    for (const [sign, els] of fresh) { const refs = gone.get(sign); if (els.length === 1 && refs?.length && !memory.of.has(els[0])) { redrawn.set(els[0], refs[refs.length - 1]); } }
+    for (const [sign, refs] of gone) if (fresh.has(sign)) for (const ref of refs.slice(0, -1)) { delete memory.els[ref]; delete memory.signs[ref]; }
+  }
+  for (const el of listed) pushCandidate(el, true);
+  for (const el of all(landmarkSelector)) {
+    if (elements.length >= LIMIT) break;
     pushCandidate(el, false);
   }
+
+  // The text, in the pieces a person sees (a paragraph, a table row), each with its place: a long page is read on by scrolling, and a later report can say
+  // which piece is new even when the same words stand elsewhere.
+  const blocks = [], shown = new Map(), blockOf = new Map();
+  const isShown = el => { if (!shown.has(el)) shown.set(el, el.checkVisibility ? el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) : isVisible(el)); return shown.get(el); };
+  const holder = el => {
+    if (blockOf.has(el)) return blockOf.get(el);
+    const row = el.closest('tr'); let b = row;
+    if (!b) { b = el; while (b.parentElement && /^(inline|contents|ruby)/.test(getComputedStyle(b).display)) b = b.parentElement; }
+    blockOf.set(el, b); return b;
+  };
+  for (const root of roots) {
+    const walk = document.createTreeWalker(root === document ? document.body ?? document : root, NodeFilter.SHOW_TEXT);
+    let cell = null;
+    for (let node = walk.nextNode(); node && blocks.length < 1500; node = walk.nextNode()) {
+      const el = node.parentElement;
+      if (!el || !node.nodeValue || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|TEXTAREA|OPTION|TITLE)$/.test(el.tagName)) continue;
+      const last = blocks[blocks.length - 1];
+      if (!node.nodeValue.trim()) { if (last) last.text += ' '; continue; }
+      if (!isShown(el)) continue;
+      const b = holder(el), c = el.closest('td, th');
+      if (last?.el === b) last.text += (c !== cell ? ' | ' : '') + node.nodeValue; else blocks.push({ el: b, first: node, text: node.nodeValue });
+      blocks[blocks.length - 1].last = node;
+      cell = c;
+    }
+  }
+  const text = [];
+  for (const b of blocks) {
+    const words = clean(b.text, 1600); if (!words) continue;
+    let id = memory.blocks.get(b.first); if (!id) memory.blocks.set(b.first, id = ++memory.nextBlock);
+    const span = document.createRange(); span.setStart(b.first, 0); span.setEnd(b.last, b.last.nodeValue.length);
+    const r = span.getBoundingClientRect();
+    text.push({ id, text: words, top: Math.round(r.top), bottom: Math.round(r.bottom) });
+  }
+
+  // A check that only a person may pass. The small badge of an invisible check is not one.
+  const robot = all('iframe').some(f => /recaptcha\\/(api2|enterprise)\\/(anchor|bframe)|hcaptcha\\.com|challenges\\.cloudflare\\.com|arkoselabs\\.com|geetest\\.com/i.test(f.src) && !/size=invisible/i.test(f.src) && isVisible(f) && f.getBoundingClientRect().height > 30);
 
   const rawText = clean(document.body?.innerText || '', 3600);
   return {
@@ -133,6 +220,11 @@ export const SNAPSHOT_EXPRESSION = `(() => {
       docHeight: Math.round(document.documentElement?.scrollHeight || vh),
     },
     elements,
+    leftOut,
+    page: memory.page,
+    alive: Object.entries(memory.els).filter(([, w]) => { const el = w.deref(); return el?.isConnected && isShown(el); }).map(([ref]) => ref),
+    text,
+    robot,
     excerpt: rawText,
   };
 })()`;
@@ -141,9 +233,18 @@ export const SNAPSHOT_EXPRESSION = `(() => {
 export function resolveRefExpression(ref) {
   const cleanRef = String(ref ?? '').replace(/^@/, '').replace(/[^a-zA-Z0-9_-]/g, '');
   return `(() => {
-    const el = document.querySelector('[data-strata-ref="${cleanRef}"]');
+    const el = ${elementOf(ref)};
     if (!el) return null;
     el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    // What a click at the middle would really land on: a fixed header or a cookie notice may lie over it.
+    const over = () => {
+      const q = el.getBoundingClientRect(); let top = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2);
+      while (top?.shadowRoot) { const inner = top.shadowRoot.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); if (!inner || inner === top) break; top = inner; }
+      if (!top || top === el || el.contains(top) || top.contains(el) || top.closest('label')?.control === el || (el.labels && Array.from(el.labels).some(l => l.contains(top)))) return null;
+      return top;
+    };
+    let cover = over();
+    if (cover) { el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }); cover = over(); }
     const r = el.getBoundingClientRect();
     const label = (el.getAttribute('aria-label') || el.innerText || el.getAttribute('placeholder') || el.tagName || '').replace(/\\s+/g, ' ').trim().slice(0, 64);
     return {
@@ -151,6 +252,7 @@ export function resolveRefExpression(ref) {
       tag: el.tagName.toLowerCase(),
       type: el.getAttribute('type') || '',
       label,
+      covered: cover ? (cover.getAttribute('aria-label') || cover.innerText || cover.id || cover.tagName).replace(/\\s+/g, ' ').trim().slice(0, 60) : null,
       rect: { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) },
       center: { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) },
     };
@@ -320,6 +422,25 @@ export const DESIGN_AUDIT_EXPRESSION = `(() => {
   };
 })()`;
 
+const READ_CHARS = 2400;
+/** What the model is told about: things to act on, and pictures. Headings and sections are in the text already. */
+const worth = el => el.interactive !== false || ['img', 'canvas'].includes(el.tag);
+const siteOf = url => { try { const u = new URL(url); return /^https?:$/.test(u.protocol) ? u.origin : null; } catch { return null; } };
+const ROBOT_NOTE = 'This page has a "not a robot" check. Do not try to pass it: use browser_handover, so the person can.';
+
+/** The text from where the page is scrolled to, as far as one answer holds. `told` remembers the pieces that were given. */
+function readFrom(snap, told, limit = READ_CHARS) {
+  const list = snap.text ?? [], first = list.findIndex(b => b.bottom > 0), start = first < 0 ? list.length : first, out = [];
+  let size = 0, at = start;
+  for (; at < list.length; at++) {
+    const b = list[at]; if (told.get(b.id) === b.text) continue;
+    if (size && size + b.text.length > limit) break;
+    out.push(b.text.slice(0, limit)); told.set(b.id, b.text); size += b.text.length + 1;
+  }
+  const below = list.slice(at).reduce((n, b) => n + (told.get(b.id) === b.text ? 0 : b.text.length), 0);
+  return { text: out.join('\n'), above: start > 0, below };
+}
+
 /** Format snapshot data into compact `@eN` text lines for LLM consumption. */
 export function formatSnapshotForModel(snap, consoleErrors = []) {
   if (!snap) return 'No page is open.';
@@ -331,27 +452,87 @@ export function formatSnapshotForModel(snap, consoleErrors = []) {
   if (consoleErrors.length) {
     lines.push(`Console errors (${consoleErrors.length}): ${consoleErrors.slice(-4).join(' | ')}`);
   }
-  if (Array.isArray(snap.elements) && snap.elements.length) {
-    lines.push('', 'Interactive & key elements (use ref like "e1" in click/hover/type/scroll):');
-    for (const el of snap.elements) {
-      const attrs = [
+  if (snap.robot) lines.push(ROBOT_NOTE);
+  const list = (snap.elements ?? []).filter(worth), site = siteOf(snap.url);
+  if (list.length) {
+    lines.push('', 'Elements (use the ref, like "e1"):');
+    for (const el of list) lines.push(`@${el.ref} ${describeElement(el, site)}${el.inViewport === false ? ' [offscreen]' : ''}`);
+    if (snap.leftOut) lines.push(`(${snap.leftOut} more further away: scroll to reach them)`);
+  }
+  snap.told = new Map();
+  if (snap.text) {
+    const read = readFrom(snap, snap.told);
+    if (read.text) lines.push('', read.above ? 'Text from here on:' : 'Text:', read.text);
+    if (read.below > 0) lines.push(`(about ${read.below} more characters below: scroll down to read on)`);
+  } else if (snap.excerpt) lines.push('', 'Text:', snap.excerpt.slice(0, READ_CHARS));
+  return lines.join('\n');
+}
+
+/** One element in words. */
+function describeElement(el, site = null) {
+  const href = el.href && site && el.href.startsWith(`${site}/`) ? el.href.slice(site.length) : el.href;
+  return [
         el.role,
         el.name ? `"${el.name}"` : '',
         el.value !== undefined ? `value="${el.value}"` : '',
         el.placeholder && !el.value ? `placeholder="${el.placeholder}"` : '',
-        el.href ? `-> ${el.href}` : '',
+        el.options?.length ? `choices: ${el.options.join(' | ')}${el.moreOptions ? ` | and ${el.moreOptions} more` : ''}` : '',
+        el.format ? `empty, write it as ${el.format}` : '',
+        el.required && !el.value && el.checked !== true ? '[required]' : '',
+        el.problem ? `[NOT ACCEPTED: ${el.problem}]` : '',
+        href ? `-> ${href.length > 120 ? `${href.slice(0, 117)}...` : href}` : '',
         el.disabled ? '[disabled]' : '',
         el.checked === true ? '[checked]' : el.checked === false ? '[unchecked]' : '',
-        `(${el.rect.x},${el.rect.y} ${el.rect.width}x${el.rect.height})`,
-        !el.inViewport ? '[offscreen]' : '',
-      ].filter(Boolean).join(' ');
-      lines.push(`  @${el.ref} ${attrs}`);
-    }
+        el.tag === 'canvas' ? `(at ${el.rect.x},${el.rect.y} size ${el.rect.width}x${el.rect.height})` : '',
+  ].filter(Boolean).join(' ');
+}
+
+/**
+ * What a step changed, for a model that has already read the page. The whole page after every click was about 700 tokens: 46 steps filled 53,000, and a small
+ * computer needed 14 seconds to read each one. Another page, or one where most things changed, is given in full.
+ */
+export function formatChangeForModel(before, snap, consoleErrors = [], { scrolled = false } = {}) {
+  if (!snap) return 'No page is open.';
+  if (!before || before.page !== snap.page || before.url !== snap.url) return formatSnapshotForModel(snap, consoleErrors);
+  const site = siteOf(snap.url), list = snap.elements.filter(worth), was = new Map(before.elements.map(e => [e.ref, e]));
+  const here = new Set([...snap.elements.map(e => e.ref), ...(snap.alive ?? [])]), known = new Set([...was.keys(), ...(before.heard ?? [])]);
+  const changed = [], added = [], shown = [];
+  for (const el of list) {
+    const old = was.get(el.ref), words = describeElement(el, site);
+    if (!known.has(el.ref)) added.push(`@${el.ref} ${words}`);
+    else if (old && describeElement(old, site) !== words) changed.push(`@${el.ref} ${words}`);
+    else if (scrolled && el.inViewport && !old?.inViewport) shown.push(`@${el.ref}${el.name ? ` "${el.name.slice(0, 40)}"` : ''}`);   // it was described before: the name is enough to find it again
   }
-  if (snap.excerpt) {
-    lines.push('', 'Visible text excerpt:', snap.excerpt.slice(0, 2400));
+  const gone = before.elements.filter(e => worth(e) && !here.has(e.ref)).map(e => `@${e.ref} ${e.role}${e.name ? ` "${e.name.slice(0, 40)}"` : ''}`);
+  if (!scrolled && changed.length + added.length > Math.max(12, list.length * 0.6)) return formatSnapshotForModel(snap, consoleErrors);
+  snap.heard = known; snap.told = before.told ?? new Map();
+  // A piece of text is news when the page now has those words more often than before: a list that was drawn again with the same rows says nothing.
+  const count = new Map(); for (const b of before.text ?? []) count.set(b.text, (count.get(b.text) ?? 0) + 1);
+  const same = new Map((before.text ?? []).map(b => [b.id, b.text])), news = [];
+  for (const b of snap.text ?? []) if (same.get(b.id) === b.text) count.set(b.text, count.get(b.text) - 1);
+  for (const b of snap.text ?? []) {
+    if (same.get(b.id) === b.text) continue;
+    if ((count.get(b.text) ?? 0) > 0) { count.set(b.text, count.get(b.text) - 1); if ([...snap.told.values()].includes(b.text)) snap.told.set(b.id, b.text); continue; }
+    news.push(b);
   }
-  return lines.join('\n');
+  let size = 0; const text = [];
+  for (const b of news) { if (size > 1500) break; text.push(b.text.slice(0, 1500)); snap.told.set(b.id, b.text); size += b.text.length; }
+  const out = [`Same page: ${snap.title}${scrolled ? ` (scroll ${snap.viewport.scrollY}/${snap.viewport.docHeight}px)` : ''}`];
+  if (snap.robot && !before.robot) out.push(ROBOT_NOTE);
+  if (changed.length) out.push('Changed:', ...changed);
+  if (added.length) out.push('New:', ...added);
+  if (shown.length) out.push(`Now in view: ${shown.join(', ')}`);
+  if (gone.length) out.push(`Gone: ${gone.slice(0, 20).join(', ')}${gone.length > 20 ? `, and ${gone.length - 20} more` : ''}`);
+  if (text.length) out.push('New text:', ...text);
+  if (text.length < news.length) out.push('(more new text: browser_snapshot shows the whole page)');
+  if (scrolled) {
+    const read = readFrom(snap, snap.told);
+    if (read.text) out.push('Text from here on:', read.text);
+    if (read.below > 0) out.push(`(about ${read.below} more characters below)`);
+  }
+  if (consoleErrors.length) out.push(`New console errors: ${consoleErrors.slice(-3).join(' | ')}`);
+  if (out.length === 1) out.push('Nothing on the page changed.');
+  return out.join('\n');
 }
 
 /** Format `DESIGN_AUDIT_EXPRESSION` output into actionable design feedback for the model. */

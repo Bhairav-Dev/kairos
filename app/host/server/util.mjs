@@ -84,13 +84,21 @@ export async function readBody(req, limit = 4 * 1024 * 1024) {
 }
 
 /** Run a command, returning stdout or '' when it is missing or fails. */
-export async function probe(cmd, args = [], timeout = 4000) {
-  try {
-    const { stdout } = await exec(cmd, args, { timeout, maxBuffer: 4 * 1024 * 1024 });
-    return stdout.trim();
-  } catch {
-    return '';
-  }
+const stuck = new Map();                                                    // program -> until when it is not asked again
+export async function probe(cmd, args = [], timeout = 4000, { run = execFile, now = Date.now } = {}) {
+  if ((stuck.get(cmd) ?? 0) > now()) return '';
+  return new Promise(done => {
+    let child = null;
+    // A program that waits for a drive that does not answer cannot be ended, and its own timeout then never fires (a failing USB drive kept Kairos from opening).
+    // The answer is given up on here, and the program is not started again for a minute: each one that is stuck keeps some memory.
+    const late = setTimeout(() => {
+      stuck.set(cmd, now() + 60_000);
+      try { child?.kill(); child?.unref(); for (const s of child?.stdio ?? []) s?.destroy(); } catch { /* it ends by itself or not at all */ }
+      done('');
+    }, timeout + 1000);
+    try { child = run(cmd, args, { timeout, maxBuffer: 4 * 1024 * 1024, windowsHide: true }, (err, stdout) => { clearTimeout(late); if (!err) stuck.delete(cmd); done(err ? '' : String(stdout).trim()); }); }
+    catch { clearTimeout(late); done(''); }
+  });
 }
 
 /** Where `binary` is on PATH, or null. `/usr/bin/env which` on POSIX, System32\where.exe on Windows (first match). */

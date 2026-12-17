@@ -41,7 +41,7 @@ $started = Get-Date
 Push-Location $control
 try {
   & $python -B setup.py --setup --family qwen4-35b-a3b --model $Model --data-dir $KairosData --context $Context --kv int8 --vision yes `
-    --vram-reserve-mib 512 --effort high --mtp off --yes --no-start --no-browser
+    --vram-reserve-mib 1024 --effort high --mtp off --yes --no-start --no-browser
   $code = $LASTEXITCODE
 } finally { Pop-Location }
 if ($code) { Write-Host "Not prepared (exit $code)."; exit $code }

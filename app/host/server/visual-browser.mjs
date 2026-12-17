@@ -17,10 +17,12 @@ import { extname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { findBrowser } from './agent/browser-probe.mjs';
 import { createDuckDuckGoSearch } from './web-search-ddg.mjs';
+import { SET_TYPES, elementOf, fieldFormat, fieldValue, keySpec, optionsExpression, pickOption, setExpression } from './visual-browser-fields.mjs';
 import {
   DESIGN_AUDIT_EXPRESSION,
   SNAPSHOT_EXPRESSION,
   formatDesignAuditForModel,
+  formatChangeForModel,
   formatSnapshotForModel,
   renderSearchResultsHtml,
   resolveRefExpression,
@@ -313,34 +315,20 @@ class CdpConnection {
   }
 }
 
-function keySpec(key) {
-  const map = {
-    Enter: { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' },
-    Tab: { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 },
-    Escape: { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 },
-    Backspace: { key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 },
-    Delete: { key: 'Delete', code: 'Delete', windowsVirtualKeyCode: 46 },
-    ArrowDown: { key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 },
-    ArrowUp: { key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38 },
-    ArrowLeft: { key: 'ArrowLeft', code: 'ArrowLeft', windowsVirtualKeyCode: 37 },
-    ArrowRight: { key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 },
-    PageDown: { key: 'PageDown', code: 'PageDown', windowsVirtualKeyCode: 34 },
-    PageUp: { key: 'PageUp', code: 'PageUp', windowsVirtualKeyCode: 33 },
-    Space: { key: ' ', code: 'Space', windowsVirtualKeyCode: 32, text: ' ' },
-  };
-  return map[key] ?? { key: String(key), code: String(key), windowsVirtualKeyCode: String(key).toUpperCase().charCodeAt(0) || 0 };
-}
-
 export function createVisualBrowserManager({
   hostPort = () => 8787,
   forbiddenPorts = () => [],
   publish = () => {},
   findBrowserImpl = findBrowser,
+  spawnImpl = spawn,
   searcher = createDuckDuckGoSearch(),
   animationDelayMs = 560,
   maxSessions = MAX_SESSIONS,
   screencastIdleMs = SCREENCAST_IDLE_MS,
   sweepOnInit = true,
+  busy = () => false,
+  idleMs = IDLE_TTL_MS,
+  startMs = 45_000,                                        // a computer busy with a model or a test run starts a browser slowly
 } = {}) {
   if (sweepOnInit) {
     try { sweepTempDirs(); } catch { /* best effort */ }
@@ -377,7 +365,8 @@ export function createVisualBrowserManager({
 
   function touchIdle(sess) {
     if (sess.idleTimer) clearTimeout(sess.idleTimer);
-    sess.idleTimer = setTimeout(() => { void closeSession(sess.sessionId); }, IDLE_TTL_MS);
+    // A long job may wait for an answer or for a slow model: closing the page then would lose a sign-in. It stays while work is going on.
+    sess.idleTimer = setTimeout(() => { if (busy()) touchIdle(sess); else void closeSession(sess.sessionId); }, idleMs);
     sess.idleTimer.unref?.();
   }
 
@@ -418,10 +407,11 @@ export function createVisualBrowserManager({
     if (!found.found || !found.path) {
       throw new Error('No Chrome, Microsoft Edge, or Chromium browser was found on this computer.');
     }
-    const profileDir = mkdtempSync(join(tmpdir(), 'strata-vbrowser-'));
+    const profileDir = sess.profileDir ?? mkdtempSync(join(tmpdir(), 'strata-vbrowser-'));
     sess.profileDir = profileDir;
+    rmSync(join(profileDir, 'DevToolsActivePort'), { force: true });       // of the run before, when the same profile starts again in a window
     const args = [
-      '--headless=new',
+      ...(sess.visible ? [] : ['--headless=new']),
       '--remote-debugging-port=0',
       '--remote-allow-origins=*',
       `--user-data-dir=${profileDir}`,
@@ -438,7 +428,7 @@ export function createVisualBrowserManager({
       '--disable-gpu-sandbox',
       'about:blank',
     ];
-    const proc = spawn(found.path, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const proc = spawnImpl(found.path, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     sess.proc = proc;
     sess.browserLog = '';                                  // the end of what the browser printed: said with a navigation that timed out
     proc.stderr.on('data', chunk => { sess.browserLog = (sess.browserLog + chunk.toString('utf8')).slice(-2000); });
@@ -446,7 +436,7 @@ export function createVisualBrowserManager({
     const browserWsUrl = await new Promise((resolvePromise, rejectPromise) => {
       let stderr = '', settled = false;
       const finish = (fn, value) => { if (settled) return; settled = true; clearTimeout(timer); clearInterval(poll); proc.stderr.off('data', onData); fn(value); };
-      const timer = setTimeout(() => finish(rejectPromise, new Error(`${found.name} did not open its DevTools port in time.`)), 15_000);
+      const timer = setTimeout(() => finish(rejectPromise, new Error(`${found.name} did not open its DevTools port in time.`)), startMs);
       const onData = chunk => {
         stderr += chunk.toString('utf8');
         const m = stderr.match(/DevTools listening on (ws:\/\/127\.0\.0\.1:\d+\/[^\r\n]+)/i);
@@ -464,6 +454,7 @@ export function createVisualBrowserManager({
     });
 
     const cdpOrigin = new URL(browserWsUrl).origin.replace(/^ws:/i, 'http:');
+    sess.cdpOrigin = cdpOrigin;
     let pageWsUrl = null;
     for (let attempt = 0; attempt < 20; attempt++) {
       try {
@@ -482,6 +473,7 @@ export function createVisualBrowserManager({
       pageWsUrl = created.webSocketDebuggerUrl;
     }
 
+    sess.tabId = new URL(pageWsUrl).pathname.split('/').pop();
     const ws = await connectWebSocket(pageWsUrl);
     const cdp = new CdpConnection(ws);
     sess.cdp = cdp;
@@ -489,12 +481,14 @@ export function createVisualBrowserManager({
     await cdp.send('Page.enable');
     await cdp.send('Runtime.enable');
     await cdp.send('DOM.enable');
-    await cdp.send('Emulation.setDeviceMetricsOverride', {
+    if (!sess.visible) await cdp.send('Emulation.setDeviceMetricsOverride', {
       width: sess.viewport.width,
       height: sess.viewport.height,
       deviceScaleFactor: 1,
       mobile: sess.viewport.preset !== 'desktop',
     });
+    // A link that opens a new tab: there is one tab here, so the page is shown in it (followPopup).
+    cdp.on('Page.windowOpen', params => { if (/^https?:/i.test(params.url ?? '')) sess.popup = params.url; });
 
     cdp.on('Runtime.consoleAPICalled', params => {
       if (params.type === 'error') {
@@ -512,6 +506,18 @@ export function createVisualBrowserManager({
         if (sess.consoleErrors.length > 20) sess.consoleErrors.shift();
       }
     });
+    // "Are you sure?" stops the page until somebody answers. A plain notice is closed and reported; a question is for the model to answer (browser_dialog).
+    cdp.on('Page.javascriptDialogOpening', params => {
+      const type = params.type ?? 'alert', message = String(params.message ?? '').replace(/\s+/g, ' ').trim().slice(0, 400);
+      if (type === 'alert' || type === 'beforeunload') {
+        if (type === 'alert') (sess.notes ??= []).push(message);
+        cdp.send('Page.handleJavaScriptDialog', { accept: true }).catch(() => {});
+        return;
+      }
+      sess.dialog = { type, message, text: params.defaultPrompt ?? '' };
+      for (const wake of sess.dialogWaiters?.splice(0) ?? []) wake();
+    });
+    cdp.on('Page.javascriptDialogClosed', () => { sess.dialog = null; });
     cdp.on('Page.screencastFrame', params => {
       if (params.sessionId !== undefined) {
         cdp.send('Page.screencastFrameAck', { sessionId: params.sessionId }).catch(() => {});
@@ -571,7 +577,8 @@ export function createVisualBrowserManager({
     touchIdle(sess);
     if (!sess.cdp || sess.cdp.closed) {
       if (!sess.starting) {
-        sess.starting = spawnCdpSession(sess).finally(() => { sess.starting = null; });
+        // A start that failed must not leave its browser running: nobody would ever close it, and the next try starts another.
+        sess.starting = spawnCdpSession(sess).catch(async err => { await stopBrowser(sess).catch(() => {}); throw err; }).finally(() => { sess.starting = null; });
       }
       await sess.starting;
     } else {
@@ -621,7 +628,42 @@ export function createVisualBrowserManager({
     return res?.result?.value;
   }
 
+  /** The page as the model knows it: in full once, then what each step changed. */
+  function whole(sess, snap) { const errors = sess.consoleErrors.splice(0); sess.known = snap; return formatSnapshotForModel(snap, errors); }
+  function report(sess, snap, options) { const before = sess.known, errors = sess.consoleErrors.splice(0); sess.known = snap; return formatChangeForModel(before, snap, errors, options); }
+
+  /** The answer while the page waits for a yes or no. */
+  const dialogAnswer = sess => ({ snapshot: null, text: `The page stopped and asks: "${sess.dialog.message}"\nAnswer with browser_dialog: accept true presses OK, accept false presses Cancel${sess.dialog.type === 'prompt' ? '; give `text` for the box it shows' : ''}. Nothing else on the page works until then.` });
+  /** Runs one step; a question the page asks in the middle of it ends the wait, and what the page said is put in front of the result. */
+  async function step(sess, work) {
+    if (sess.dialog) return dialogAnswer(sess);
+    const asked = new Promise(wake => { (sess.dialogWaiters ??= []).push(() => wake('asked')); });
+    const doing = work();
+    doing.catch(() => {});                                                  // it ends by itself once the question is answered
+    const result = await Promise.race([doing, asked]);
+    if (result === 'asked') return dialogAnswer(sess);
+    const notes = [...(sess.notes?.splice(0) ?? []).map(n => `The page said: "${n}"`), ...(sess.asides?.splice(0) ?? [])];
+    return notes.length && result?.text ? { ...result, text: `${notes.join('\n')}\n${result.text}` } : result;
+  }
+
+  /** What opened in a new tab is opened here instead, and the spare tab is closed. */
+  async function followPopup(sess) {
+    const url = sess.popup; sess.popup = null;
+    if (!url) return;
+    let checked;
+    try { checked = validateBrowserTarget(url, { hostPort: typeof hostPort === 'function' ? hostPort() : hostPort, forbiddenPorts: typeof forbiddenPorts === 'function' ? forbiddenPorts() : forbiddenPorts }); }
+    catch (e) { (sess.asides ??= []).push(`The page opened a new tab that was not followed: ${e.message}`); return; }
+    (sess.asides ??= []).push('The page opened in a new tab; it is shown here. browser_open goes back to the page before.');
+    await navigate(sess, checked.url);
+    await waitForLoad(sess, 9000);
+    try {
+      const own = sess.tabId, tabs = await (await fetch(`${sess.cdpOrigin}/json/list`, { signal: AbortSignal.timeout(2000) })).json();
+      for (const tab of tabs) if (tab.type === 'page' && own && tab.id !== own) await fetch(`${sess.cdpOrigin}/json/close/${tab.id}`, { signal: AbortSignal.timeout(2000) });
+    } catch { /* a spare tab does no harm */ }
+  }
+
   async function takeSnapshot(sess) {
+    if (sess.popup) await followPopup(sess);
     const snap = await evaluate(sess, SNAPSHOT_EXPRESSION);
     if (snap) {
       sess.title = snap.title || sess.title;
@@ -677,6 +719,19 @@ export function createVisualBrowserManager({
       };
     }
     throw new Error('Provide either an element `ref` (e.g. "e2") from browser_snapshot or `x` and `y` coordinates.');
+  }
+
+  /** A dropdown or a date, time, month, colour or slider field: the value is set as a whole. */
+  async function setField(sess, target, text) {
+    if (target.tag === 'select') {
+      const options = (await evaluate(sess, optionsExpression(target.ref))) ?? [], hit = pickOption(options, text);
+      if (!hit) throw new Error(`"${String(text).slice(0, 60)}" is not one choice of this list. It has: ${options.filter(o => !o.disabled && o.label).map(o => o.label).slice(0, 40).join(', ') || 'nothing yet'}.`);
+      if ((await evaluate(sess, setExpression(target.ref, hit.value, hit.index)))?.locked) throw new Error('This list cannot be changed now.');
+      return;
+    }
+    const value = fieldValue(target.type, text), kept = value === null ? null : await evaluate(sess, setExpression(target.ref, value));
+    if (kept?.locked) throw new Error('This field cannot be changed now.');
+    if (!kept?.value) throw new Error(`"${String(text).slice(0, 60)}" does not fit this ${target.type} field. Write it as ${fieldFormat(target.type)}.`);
   }
 
   async function glideCursor(sess, target, actionLabel, tone = 'inspect') {
@@ -772,6 +827,16 @@ export function createVisualBrowserManager({
     return snap;
   }
 
+  /** Ends the browser program of a chat and waits until it has let go of its profile folder. */
+  async function stopBrowser(sess) {
+    const proc = sess.proc, gone = !proc || proc.exitCode !== null ? Promise.resolve() : new Promise(done => proc.once('exit', done));
+    if (sess.cdp && !sess.cdp.closed) { try { await sess.cdp.call('Browser.close', {}, 3000); } catch {} }
+    try { sess.cdp?.close(); } catch {}
+    await Promise.race([gone, sleep(4000)]);
+    if (proc && proc.exitCode === null) { try { proc.kill(); } catch {} await Promise.race([gone, sleep(2000)]); }
+    sess.cdp = null; sess.proc = null; sess.screencastActive = false; sess.navigated = false;
+  }
+
   async function closeSession(sessionId) {
     const sess = sessions.get(String(sessionId));
     if (!sess) return;
@@ -821,6 +886,36 @@ export function createVisualBrowserManager({
       return sess ? publicView(sess, true) : null;
     },
 
+    /** What a ref stands for, for the card that asks the person. */
+    element(sessionId, ref) {
+      const el = sessions.get(String(sessionId))?.known?.elements?.find(e => e.ref === String(ref ?? '').replace(/^@/, ''));
+      return el ? { name: el.name, role: el.role } : null;
+    },
+    /** What the page asks in a pop-up now. */
+    question: sessionId => sessions.get(String(sessionId))?.dialog?.message ?? null,
+
+    /** The same page in a real window, for a step only the person may do. The sign-ins go along; what was typed and not sent does not. */
+    async handover(sessionId, { mode = 'manual' } = {}) {
+      const sess = await ensureSession(sessionId);
+      if (mode === 'plan') throw new Error('Plan (read-only) mode does not open a window.');
+      if (!/^https?:/i.test(sess.url) || sess.isLocalStage) throw new Error('Open the web page first.');
+      const url = sess.url, first = !sess.visible;
+      if (first) {
+        const cookies = (await sess.cdp.send('Network.getAllCookies').catch(() => null))?.cookies ?? [];
+        await stopBrowser(sess);
+        sess.visible = true; sess.dialog = null;
+        await spawnCdpSession(sess);
+        if (cookies.length) await sess.cdp.send('Network.setCookies', { cookies: cookies.map(({ size, session, sameParty, sourceScheme, sourcePort, partitionKey, partitionKeyOpaque, ...c }) => (session ? { ...c, expires: undefined } : c)) }).catch(() => {});
+        await navigate(sess, url);
+        await waitForLoad(sess, 9000);
+      }
+      await sess.cdp.send('Page.bringToFront').catch(() => {});
+      addStep(sess, 'handover', 'Handed the page to you');
+      const snap = await takeSnapshot(sess);
+      if (snap?.viewport) sess.viewport = { width: snap.viewport.width, height: snap.viewport.height, preset: 'desktop' };
+      return { snapshot: snap, text: `The page is open in a browser window on the person's screen.${first ? ' It was loaded again: what was typed there and not sent is gone.' : ''}\nNow ask them with ask_user_question to do the step and to say when it is done. Then go on with browser_snapshot.\n\n${whole(sess, snap)}` };
+    },
+
     async close(sessionId) {
       if (sessionId) await closeSession(sessionId);
       else await Promise.allSettled([...sessions.keys()].map(id => closeSession(id)));
@@ -850,7 +945,7 @@ export function createVisualBrowserManager({
         query: q,
         sources,
         snapshot: snap,
-        text: formatSnapshotForModel(snap, sess.consoleErrors),
+        text: whole(sess, snap),
       };
     },
 
@@ -858,9 +953,10 @@ export function createVisualBrowserManager({
       const sess = await ensureSession(sessionId);
       if (typeof html === 'string' && html.trim()) {
         const snap = await openStageHtml(sess, { html, title: title || 'HTML Design', stepLabel: `Opened ${title || 'HTML preview'}` });
-        return { snapshot: snap, text: formatSnapshotForModel(snap, sess.consoleErrors) };
+        return { snapshot: snap, text: whole(sess, snap) };
       }
-      const raw = String(url ?? '').trim();
+      let raw = String(url ?? '').trim();
+      if (/^[/?]/.test(raw) && !raw.startsWith('//') && !sess.isLocalStage && /^https?:/i.test(sess.url)) raw = new URL(raw, sess.url).href;   // a link as the page list shows it
       if (workspacePath && raw && !/^https?:\/\//i.test(raw)) {
         const root = realpathSync(workspacePath);
         const candidate = resolve(root, raw);
@@ -869,7 +965,7 @@ export function createVisualBrowserManager({
           if ((real === root || real.startsWith(root + sep)) && /\.html?$/i.test(extname(real))) {
             const fileHtml = readFileSync(real, 'utf8');
             const snap = await openStageHtml(sess, { html: fileHtml, title: title || raw, filePath: raw, stepLabel: `Opened ${raw}` });
-            return { snapshot: snap, text: formatSnapshotForModel(snap, sess.consoleErrors) };
+            return { snapshot: snap, text: whole(sess, snap) };
           }
         }
       }
@@ -889,6 +985,7 @@ export function createVisualBrowserManager({
       emit(sess, false);
       await navigate(sess, checked.url);
       await waitForLoad(sess, 9000);
+      sess.dialog = null;
       const snap = await evaluate(sess, SNAPSHOT_EXPRESSION);
       if (snap) {
         sess.title = snap.title || sess.title;
@@ -896,33 +993,37 @@ export function createVisualBrowserManager({
         sess.displayUrl = snap.url || sess.displayUrl;
       }
       await scanLoadedPage(sess, snap, 'Reading page');
-      return { snapshot: snap, text: formatSnapshotForModel(snap, sess.consoleErrors) };
+      return { snapshot: snap, text: whole(sess, snap) };
     },
 
     async snapshot(sessionId) {
       const sess = await ensureSession(sessionId);
+      if (sess.dialog) return dialogAnswer(sess);
       const snap = await takeSnapshot(sess);
-      return { snapshot: snap, text: formatSnapshotForModel(snap, sess.consoleErrors), frame: sess.frame };
+      return { snapshot: snap, text: whole(sess, snap), frame: sess.frame };
     },
 
     async hover(sessionId, { ref, x, y }) {
       const sess = await ensureSession(sessionId);
+      if (sess.dialog) return dialogAnswer(sess);
       sess.status = 'inspecting';
       const target = await resolveTarget(sess, { ref, x, y });
       const desc = target.label ? `"${target.label.slice(0, 32)}"` : `@${target.ref}`;
       addStep(sess, 'hover', `Checking ${desc}`);
       await glideCursor(sess, target, `Checking ${desc}${target.ref ? ` · @${target.ref}` : ''}`, 'inspect');
       const snap = await takeSnapshot(sess);
-      return { snapshot: snap, text: formatSnapshotForModel(snap, sess.consoleErrors) };
+      return { snapshot: snap, text: report(sess, snap) };
     },
 
     async click(sessionId, { ref, x, y, mode = 'manual' }) {
       const sess = await ensureSession(sessionId);
+      return step(sess, async () => {
       sess.status = 'browsing';
       const target = await resolveTarget(sess, { ref, x, y });
       if (mode === 'plan' && (target.tag === 'button' || target.type === 'submit') && !sess.isLocalStage) {
         throw new Error('Plan (read-only) mode blocks submitting external buttons or forms.');
       }
+      if (target.covered) (sess.asides ??= []).push(`Note: "${target.covered}" lies over @${target.ref}, so the click may have landed on that instead.`);
       const prevUrl = sess.url;
       const desc = target.label ? `"${target.label.slice(0, 32)}"` : `@${target.ref}`;
       addStep(sess, 'click', `Clicking ${desc}`);
@@ -940,7 +1041,24 @@ export function createVisualBrowserManager({
         sess.highlight = null;
         await scanLoadedPage(sess, snap, null);
       }
-      return { snapshot: snap, text: formatSnapshotForModel(snap, sess.consoleErrors) };
+      return { snapshot: snap, text: report(sess, snap) };
+      });
+    },
+
+    /** The answer to a question the page asked (confirm or prompt). */
+    async dialog(sessionId, { accept = false, text = null, mode = 'manual' }) {
+      const sess = await ensureSession(sessionId);
+      if (!sess.dialog) throw new Error('The page is not asking anything.');
+      if (mode === 'plan' && accept && !sess.isLocalStage) throw new Error('Plan (read-only) mode only cancels what a page asks.');
+      addStep(sess, 'dialog', `${accept ? 'OK' : 'Cancel'}: ${sess.dialog.message.slice(0, 48)}`);
+      const promptText = sess.dialog.type === 'prompt' ? String(text ?? sess.dialog.text) : undefined;
+      sess.dialog = null;
+      return step(sess, async () => {
+        await sess.cdp.send('Page.handleJavaScriptDialog', { accept: accept === true, ...(accept && promptText !== undefined ? { promptText } : {}) });
+        await waitForLoad(sess, 4500);
+        const snap = await takeSnapshot(sess);
+        return { snapshot: snap, text: report(sess, snap) };
+      });
     },
 
     async type(sessionId, { ref, text, submit = false, clear = true, mode = 'manual' }) {
@@ -948,19 +1066,25 @@ export function createVisualBrowserManager({
       if (mode === 'plan' && !sess.isLocalStage) {
         throw new Error('Plan (read-only) mode blocks typing into external web forms.');
       }
+      return step(sess, async () => {
       sess.status = 'browsing';
       const target = await resolveTarget(sess, { ref });
-      if (target.type === 'password') {
-        throw new Error('Typing into password fields is blocked for safety.');
-      }
+      // A password is typed when the person gave it for this (the approval card names the step in Manual). It is never shown: not in the steps, not in the page text.
       const desc = target.label ? `"${target.label.slice(0, 28)}"` : `@${target.ref}`;
       addStep(sess, 'type', `Typing into ${desc}`);
       const { cx, cy } = await glideCursor(sess, target, `Typing in ${desc}`, 'inspect');
+      if (target.tag === 'select' || (target.tag === 'input' && SET_TYPES.includes(target.type))) {
+        await setField(sess, target, text);
+        await sleep(160);
+        const snap = await takeSnapshot(sess);
+        return { snapshot: snap, text: report(sess, snap) };
+      }
+      if (target.tag === 'input' && ['checkbox', 'radio', 'button', 'submit', 'file'].includes(target.type)) throw new Error(target.type === 'file' ? 'Files cannot be chosen here yet.' : `@${target.ref} is a ${target.type}: use browser_click.`);
       await sess.cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: cx, y: cy, button: 'left', clickCount: 1 });
       await sess.cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: cx, y: cy, button: 'left', clickCount: 1 });
       if (clear && target.ref) {
         await evaluate(sess, `(() => {
-          const el = document.querySelector('[data-strata-ref="${target.ref}"]');
+          const el = ${elementOf(target.ref)};
           if (el && ('value' in el)) { el.focus(); el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); }
         })()`);
       }
@@ -974,12 +1098,14 @@ export function createVisualBrowserManager({
         await sleep(160);
       }
       const snap = await takeSnapshot(sess);
-      return { snapshot: snap, text: formatSnapshotForModel(snap, sess.consoleErrors) };
+      return { snapshot: snap, text: report(sess, snap) };
+      });
     },
 
     async press(sessionId, { key }) {
       const sess = await ensureSession(sessionId);
       const spec = keySpec(key);
+      return step(sess, async () => {
       if (/^(PageDown|PageUp|ArrowDown|ArrowUp|Home|End| )$/i.test(spec.key)) {
         sess.highlight = null;
       }
@@ -988,11 +1114,14 @@ export function createVisualBrowserManager({
       await sess.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...spec });
       await sleep(220);
       const snap = await takeSnapshot(sess);
-      return { snapshot: snap, text: formatSnapshotForModel(snap, sess.consoleErrors) };
+      return { snapshot: snap, text: report(sess, snap) };
+      });
     },
 
-    async scroll(sessionId, { direction = 'down', amount = 520, ref = null }) {
+    async scroll(sessionId, { direction = 'down', amount = null, ref = null }) {
       const sess = await ensureSession(sessionId);
+      if (sess.dialog) return dialogAnswer(sess);
+      amount = Number(amount) || Math.round(sess.viewport.height * 0.85);
       if (ref) {
         const target = await resolveTarget(sess, { ref });
         addStep(sess, 'scroll', `Scrolling to @${target.ref}`);
@@ -1005,7 +1134,7 @@ export function createVisualBrowserManager({
         await sleep(200);
       }
       const snap = await takeSnapshot(sess);
-      return { snapshot: snap, text: formatSnapshotForModel(snap, sess.consoleErrors) };
+      return { snapshot: snap, text: report(sess, snap, { scrolled: true }) };
     },
 
     async setViewport(sessionId, { preset = 'desktop', width, height }) {
@@ -1023,7 +1152,7 @@ export function createVisualBrowserManager({
       });
       await sleep(220);
       const snap = await takeSnapshot(sess);
-      return { snapshot: snap, text: formatSnapshotForModel(snap, sess.consoleErrors) };
+      return { snapshot: snap, text: whole(sess, snap) };
     },
 
     async inspectDesign(sessionId) {

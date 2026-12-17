@@ -137,5 +137,6 @@
  "q478": "Update available: v3",
  "q479": "A newer file (v3) of this model is available. Your current file keeps working. The update downloads {0} and replaces it only when the new file is whole and checked.",
  "q480": "Later",
- "q481": "v3 may run slower on this PC."
+ "q481": "v3 may run slower on this PC.",
+ "kbrowser1": "In the browser: {0}?"
 }

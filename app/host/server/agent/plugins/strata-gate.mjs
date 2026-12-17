@@ -39,7 +39,8 @@ const BROWSER_SERVER = 'mcp__browser__';
 const BROWSER_LOOKING = new Set(['browser_snapshot', 'browser_take_screenshot', 'browser_console_messages', 'browser_network_requests', 'browser_wait_for']);
 /** Strata's own live sidebar visual browser (`strata-visual-browser`). Looking at the open page does not ask; acting on it does. */
 const VISUAL_BROWSER_SERVER = 'mcp__strata-visual-browser__';
-const VISUAL_BROWSER_LOOKING = new Set(['snapshot', 'screenshot', 'console', 'get_text', 'get_url', 'wait']);
+const VISUAL_BROWSER_LOOKING = new Set(['snapshot', 'scroll', 'hover', 'inspect_design', 'set_viewport', 'screenshot', 'console', 'get_text', 'get_url', 'wait']);
+const visualName = tool => tool.slice(VISUAL_BROWSER_SERVER.length).replace(/^browser_/, '');
 /** Strata's cognitive memory & workspace index tool server (`strata-memory`). Reading/searching is allowed in Plan; saving/forgetting notes is allowed in Manual. */
 const MEMORY_SERVER = 'mcp__strata-memory__';
 const MEMORY_LOOKING = new Set(['memory_recall', 'memory_list', 'workspace_search']);
@@ -353,7 +354,7 @@ export function manualDecision(exec, options = {}) {
   if (tool.startsWith(LOOK_ONLY_SERVER)) return null;
   if (tool.startsWith(MEMORY_SERVER)) return null;
   if (tool.startsWith(BROWSER_SERVER)) return browserDecision(tool.slice(BROWSER_SERVER.length), args);
-  if (tool.startsWith(VISUAL_BROWSER_SERVER)) return visualBrowserDecision(tool.slice(VISUAL_BROWSER_SERVER.length), args);
+  if (tool.startsWith(VISUAL_BROWSER_SERVER)) return visualBrowserDecision(visualName(tool), args);
   if (tool === ADMIN_TOOL) return { kind: 'ask', reason: `Run as administrator (Windows will ask too): ${clip(args.command, 160)}${args.reason ? ` (${clip(args.reason, 120)})` : ''}` };
   if (tool.startsWith(COMMANDS_SERVER)) return { kind: 'ask', reason: `Run your tool “${tool.slice(COMMANDS_SERVER.length).replace(/_/g, ' ')}”${args.input ? ` with: ${clip(args.input, 120)}` : ''}` };
   if (tool.startsWith('mcp__')) return { kind: 'ask', reason: `Use the connected tool ${tool.split('__').slice(1).join(' / ')}` };
@@ -376,7 +377,11 @@ function visualBrowserDecision(name, args) {
   if (VISUAL_BROWSER_LOOKING.has(name)) return null;
   if (name === 'open') return { kind: 'ask', reason: `Open the web page ${clip(args.url, 200)}` };
   if (name === 'click') return { kind: 'ask', reason: `Click on the page${args.target ? `: ${clip(args.target, 120)}` : ''}` };
-  if (name === 'fill' || name === 'press') return { kind: 'ask', reason: `Type into the page${args.target ? `: ${clip(args.target, 120)}` : ''}` };
+  if (name === 'search') return { kind: 'ask', reason: `Search the web for ${clip(args.query, 160)}` };
+  if (name === 'handover') return null;                                        // it only shows the page to the person
+  if (name === 'dialog') return { kind: 'ask', reason: `${args.accept === true ? 'Press OK' : 'Press Cancel'} on what the page asks` };
+  if (name === 'update_html') return { kind: 'ask', reason: `Show a page it wrote${args.filePath ? ` and save it as ${clip(args.filePath, 160)}` : ''}` };
+  if (name === 'type' || name === 'fill' || name === 'press') return { kind: 'ask', reason: `Type into the page${args.target ? `: ${clip(args.target, 120)}` : ''}` };
   if (name === 'scroll') return { kind: 'ask', reason: 'Scroll the web page' };
   if (name === 'close') return { kind: 'ask', reason: 'Close the visual browser session' };
   return { kind: 'ask', reason: `Use the visual browser (${name.replace(/_/g, ' ')})` };
@@ -391,7 +396,7 @@ export function planDecision(exec) {
   const tool = String(exec.name ?? '');
   if (!tool.startsWith('mcp__') || tool.startsWith(LOOK_ONLY_SERVER)) return null;
   if (tool.startsWith(MEMORY_SERVER) && MEMORY_LOOKING.has(tool.slice(MEMORY_SERVER.length))) return null;
-  if (tool.startsWith(VISUAL_BROWSER_SERVER) && VISUAL_BROWSER_LOOKING.has(tool.slice(VISUAL_BROWSER_SERVER.length))) return null;
+  if (tool.startsWith(VISUAL_BROWSER_SERVER) && VISUAL_BROWSER_LOOKING.has(visualName(tool))) return null;
   return { kind: 'deny', reason: 'Plan mode only looks and changes nothing, so it cannot use this tool. Switch to Manual or Bypass to use it.' };
 }
 

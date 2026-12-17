@@ -11,6 +11,7 @@
  * Nothing here downloads or installs anything.
  */
 import { utf8Script } from './powershell-utf8.mjs';
+import { probe } from './util.mjs';
 import { execFile } from 'node:child_process';
 import { access, stat } from 'node:fs/promises';
 import { constants } from 'node:fs';
@@ -186,8 +187,4 @@ export function ownTunnelMessage(pids) {
   return `Kairos’s tunnel for this address is already running (PID ${pidList(pids)}), so Kairos did not start a second one. Stop it first (or use it as it is), then connect again here.`;
 }
 
-function defaultProbe(cmd, args) {
-  return new Promise(resolve => {
-    execFile(cmd, args, { timeout: 4000, windowsHide: true, maxBuffer: 1024 * 1024 }, (error, stdout) => resolve(error ? '' : String(stdout)));
-  });
-}
+const defaultProbe = (cmd, args) => probe(cmd, args);                      // gives up on a program that never answers (util.mjs)

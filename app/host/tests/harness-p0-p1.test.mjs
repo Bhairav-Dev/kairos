@@ -72,12 +72,12 @@ test('P0.1: working-memory detects external IDE edits & deletions with line diff
 });
 
 test('P0.2: strata-gate auto-allows read-only visual browser & memory calls and gates mutating ones properly', () => {
-  for (const ro of ['snapshot', 'screenshot', 'console', 'get_text', 'get_url', 'wait']) {
+  for (const ro of ['snapshot', 'scroll', 'screenshot', 'console', 'get_text', 'get_url', 'wait']) {
     const exec = { name: `mcp__strata-visual-browser__${ro}`, arguments: {} };
     assert.equal(manualDecision(exec), null, `Manual allows read-only visual browser ${ro}`);
     assert.equal(planDecision(exec), null, `Plan allows read-only visual browser ${ro}`);
   }
-  for (const mut of ['open', 'click', 'fill', 'press', 'scroll', 'close']) {
+  for (const mut of ['open', 'click', 'fill', 'press', 'close']) {
     const exec = { name: `mcp__strata-visual-browser__${mut}`, arguments: { url: 'https://example.com', target: '@e1' } };
     assert.equal(manualDecision(exec)?.kind, 'ask', `Manual asks for mutating visual browser ${mut}`);
     assert.equal(planDecision(exec)?.kind, 'deny', `Plan denies mutating visual browser ${mut}`);

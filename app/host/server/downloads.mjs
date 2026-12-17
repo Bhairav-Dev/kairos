@@ -19,7 +19,12 @@ export function cleanPath(value, what = 'folder') {
 
 const VERIFY = new Set(['none', 'size', 'sha']);
 
-export function createDownloads({ control, newId = () => Math.random().toString(36).slice(2, 10) }) {
+/** How long "no downloads" is believed without asking again. Every question starts a program, and the window asks every 8 seconds for as long as it is open. */
+export const QUIET_MS = 60_000;
+
+export function createDownloads({ control, newId = () => Math.random().toString(36).slice(2, 10), now = Date.now }) {
+  let quiet = null;                                                         // { at, list }: the last answer, when nothing was moving in it
+  const changed = async work => { quiet = null; try { return await work; } finally { quiet = null; } };
   const need = () => { if (!control) throw new Error('This is part of the Kairos app.'); return control; };
   /* A check of the SHA-256 of every file reads tens of GB: it runs in the background and the page asks how far it is ("Verifying… 41%"). */
   const checks = new Map();
@@ -45,15 +50,21 @@ export function createDownloads({ control, newId = () => Math.random().toString(
     scan(path, { verify = 'size', dest = null, pictures = true, draft = true, loop = false, onEvent = null, signal = null } = {}) {
       return need().scan(cleanPath(path, 'folder or file'), { verify: VERIFY.has(verify) ? verify : 'size', dest: dest ? cleanPath(dest) : null, pictures: pictures !== false, draft: draft !== false, loop: loop === true, onEvent, signal });
     },
-    async list() { return need().downloadsList(); },
+    async list() {
+      const control = need();
+      if (quiet && now() - quiet.at < QUIET_MS) return quiet.list;
+      const list = await control.downloadsList();
+      quiet = !list.active && !list.worker && !(list.items ?? []).some(i => ['running', 'verifying', 'queued'].includes(i.state)) ? { at: now(), list } : null;
+      return list;
+    },
     /** Download the files a scan of `path` says are missing, into `dest` (default: beside the person's files). */
     add({ path, dest = null, optional = false, build = 0 }) {
       const n = Number(build);
-      return need().downloadsAdd(cleanPath(path, 'folder or file'), { dest: dest ? cleanPath(dest) : null, optional: optional === true, build: Number.isInteger(n) && n > 0 && n < 50 ? n : 0 });
+      return changed(need().downloadsAdd(cleanPath(path, 'folder or file'), { dest: dest ? cleanPath(dest) : null, optional: optional === true, build: Number.isInteger(n) && n > 0 && n < 50 ? n : 0 }));
     },
-    pause(id) { return need().downloadsAction('pause', id); },
-    resume(id) { return need().downloadsAction('resume', id); },
-    cancel(id, discard = false) { return need().downloadsAction('cancel', id, { discard: discard === true }); },
-    clear() { return need().downloadsClear(); },
+    pause(id) { return changed(need().downloadsAction('pause', id)); },
+    resume(id) { return changed(need().downloadsAction('resume', id)); },
+    cancel(id, discard = false) { return changed(need().downloadsAction('cancel', id, { discard: discard === true })); },
+    clear() { return changed(need().downloadsClear()); },
   };
 }

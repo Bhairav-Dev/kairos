@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { startScriptedWorker } from './helpers/scripted-worker.mjs';
 import { createAgentBridge } from '../server/agent/agent-bridge.mjs';
 import { resolveHarness } from '../server/agent/harness-runtime.mjs';
-import { buildProfile } from '../server/agent/profile.mjs';
+import { buildProfile, kairosAgentsHome } from '../server/agent/profile.mjs';
 import { materializeSkills, parseSkillFile, skillFileText, skillSlug, writeCreatedSkill } from '../server/skill-files.mjs';
 
 const skip = !process.env.STRATA_HARNESS_DIR || !resolveHarness({ env: process.env }).ok ? 'STRATA_HARNESS_DIR is not set to a built Harness' : false;
@@ -53,7 +53,7 @@ test('the agent profile tells the skills plugin to scan the app skill folder', (
   const dir = '/data/agent/skills-live';
   const entries = JSON.parse(buildProfile({ local: [], connections: [], skillsDir: dir }).patch.split('\n').slice(1).join('\n'));
   const plugins = entries.find(e => e.id === 'preset-standard').config.plugins;
-  assert.deepEqual(plugins.find(p => p.id === 'skill-filesystem').config, { customSkillDirs: [dir] });
+  assert.deepEqual(plugins.find(p => p.id === 'skill-filesystem').config, { customSkillDirs: [dir], ...(kairosAgentsHome() ? { agentsHome: kairosAgentsHome() } : {}) }, 'and Kairos has its own folder for personal skills');
   assert.ok(plugins.some(p => p.id === 'tool-skill'), 'the skill loader tool is in the preset');
 });
 

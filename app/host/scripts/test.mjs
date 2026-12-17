@@ -13,7 +13,8 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 const scratch=mkdtempSync(join(tmpdir(),'strata-host-suite-profile-'));
 // Harness discovers personal skills through the home directory, independently of APPDATA/XDG.
-const home=join(scratch,'home');mkdirSync(home);
+// AppData\Local is there because Chrome looks for its own folder in it, and refuses to be driven when there is none.
+const home=join(scratch,'home');mkdirSync(join(home,'AppData','Local'),{recursive:true});
 // KAIROS_STRATA_UPDATES: Strata's own update check, which Kairos turns off, stays tested.
 const env={...process.env,KAIROS_STRATA_UPDATES:'1',HOME:home,USERPROFILE:home,STRATA_HOME:home,STRATA_SETTINGS_FILE:join(scratch,'app-settings.json'),STRATA_COMPONENTS_DIR:join(scratch,'components'),LOCALAPPDATA:join(scratch,'Local'),APPDATA:join(scratch,'Roaming'),XDG_DATA_HOME:join(scratch,'xdg-data'),XDG_STATE_HOME:join(scratch,'xdg-state'),XDG_CONFIG_HOME:join(scratch,'xdg-config')};
 /* Run from PowerShell 7 (GitHub's Windows runners), PSModulePath names PowerShell 7's module folders first and a Windows PowerShell 5.1 child

@@ -27,11 +27,11 @@ export const COMMANDS_SERVER = 'strata-commands';
 const slug = value => String(value).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'tool';
 const clean = (value, max) => String(value ?? '').replace(/\0/g, '').slice(0, max);
 
-function normalize(raw, platform = process.platform) {
+function normalize(raw, platform = process.platform, defaultOff = []) {
   const r = raw && typeof raw === 'object' ? raw : {};
   const search = r.search && typeof r.search === 'object' ? r.search : {};
   return {
-    off: [...new Set((Array.isArray(r.off) ? r.off : []).filter(id => GROUP_IDS.includes(id)))],
+    off: [...new Set((Array.isArray(r.off) ? r.off : defaultOff).filter(id => GROUP_IDS.includes(id)))],
     search: { provider: SEARCH_PROVIDERS.includes(search.provider) ? search.provider : 'builtin', key: typeof search.key === 'string' ? search.key : '' },
     browser: { enabled: r.browser?.enabled === true },
     // Manual mode asks once per chat before the first web search or page. This switch (off unless the person turned it on) skips that question.
@@ -100,8 +100,8 @@ const idFor = (name, existing) => {
 /**
  * @param {{read: () => object|undefined, write: (value: object) => void, dataDir: string, browser?: () => {found: boolean, name: string|null, path?: string|null, cli?: string|null}}} deps
  */
-export function createAgentTools({ read, write, dataDir, browser = () => ({ found: false, name: null }), platform = process.platform }) {
-  const state = () => normalize(read(), platform);
+export function createAgentTools({ read, write, dataDir, browser = () => ({ found: false, name: null }), platform = process.platform, defaultOff = [] }) {
+  const state = () => normalize(read(), platform, defaultOff);
   const filePath = join(dataDir, 'agent', 'custom-tools.json');
 
   /** The file the app's own tool server reads: instruction tools and command tools that are on. */
