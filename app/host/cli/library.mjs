@@ -9,6 +9,7 @@ export const LIBRARY_HELP = p => `${p.bold('kairos library')}  your model folder
   kairos library folders             the folders; add FOLDER · main FOLDER · drop FOLDER (nothing in it is touched)
   kairos library rename MODEL "NEW NAME"
   kairos library move MODEL FOLDER   to another of your folders; a copy to another drive is compared before the original goes
+  kairos library setup MODEL [--name NAME]   make it ready to load in Kairos: checked by the engine, asks first if it fetches anything
   kairos library rm MODEL            delete its files: says what and how much, then asks  (--forever skips the Recycle Bin)
   kairos library search WORDS        look on Hugging Face  (--sort downloads|likes|new|trending  --engine only types Kairos runs)
   kairos library show OWNER/NAME     the versions in a repository, with sizes
@@ -54,7 +55,7 @@ export async function libraryCommand(argv, { api, p, folder, ask, interactive, p
   const rest = [...argv], flags = {}, words = [];
   while (rest.length) {
     const a = rest.shift(), value = () => { if (!rest.length) throw new KairosError(`${a} needs a value.`); return rest.shift(); };
-    if (a === '-h' || a === '--help') flags.help = true; else if (a === '--sort') flags.sort = value(); else if (a === '--engine') flags.engine = true; else if (a === '--to') flags.to = value(); else if (a === '--forever') flags.forever = true;
+    if (a === '-h' || a === '--help') flags.help = true; else if (a === '--sort') flags.sort = value(); else if (a === '--engine') flags.engine = true; else if (a === '--to') flags.to = value(); else if (a === '--forever') flags.forever = true; else if (a === '--name') flags.name = value();
     else if (a.startsWith('--')) throw new KairosError(`Unknown option ${a}. kairos library --help lists them.`); else words.push(a);
   }
   const verb = words.shift() ?? 'list', full = path => { if (!path) throw new KairosError('Which folder?'); return isAbsolute(path) ? path : resolve(folder, path); };
@@ -74,6 +75,22 @@ export async function libraryCommand(argv, { api, p, folder, ask, interactive, p
   if (verb === 'move') {
     const m = findModel(await view(), words[0]); await api.post(`/api/library/models/${m.id}/move`, { folder: full(words[1]) });
     for (;;) { const v = await view(); if (v.job?.state !== 'running') { print(drawLibrary(v, p, width)); return v.job?.state === 'failed' ? 1 : 0; } if (interactive) process.stdout.write(`\r${p.dim(`moving ${m.name}… ${v.job.total ? Math.floor((100 * v.job.done) / v.job.total) : 0}%`)}  `); await wait(800); }
+  }
+  if (verb === 'setup') {
+    const m = findModel(await view(), words[0]);
+    let r = await api.post(`/api/library/models/${m.id}/setup`, { name: flags.name ?? null });
+    if (r.confirm) {
+      const c = r.confirm;
+      print(`${p.bold(clean(c.title))}${c.custom ? p.dim(`  (your own build, named "${clean(c.label ?? '')}")`) : ''}`);
+      if (c.modelGb > 0) print(`  ${c.atMost ? 'may fetch up to' : 'fetches'} ${c.modelGb.toFixed(1)} GB of the model${c.atMost ? ' (only what is missing; the engine could not tell that every file is here)' : ''}`);
+      if (c.drafterGb > 0) print(`  fetches the drafter: ${c.drafterGb.toFixed(1)} GB`);
+      print(p.dim(`  prepares about ${c.diskNeededGb} GB in ${clean(c.folder ?? '?')} (${c.diskFreeGb ?? '?'} GB free)${c.takes ? ` · ${clean(c.takes)}` : ''}`));
+      if (!await sure(`Set it up and download ${c.gb.toFixed(1)} GB?`)) { print('Nothing was set up.'); return 0; }
+      r = await api.post(`/api/library/models/${m.id}/setup`, { name: flags.name ?? null, confirm: true });
+    }
+    if (!r.started) { print(p.orange(clean(r.message ?? 'It could not be set up.'))); return 1; }
+    print(`${p.green('✓')} setting up ${clean(r.label ?? r.title ?? m.name)} · follow it with ${p.bold('kairos status')} or on the Models page; load it there when it is ready`);
+    return 0;
   }
   if (verb === 'rm' || verb === 'delete') {
     const v = await view(), left = v.leftovers.find(l => l.name.toLowerCase().includes((words[0] ?? '\0').toLowerCase())); let m;

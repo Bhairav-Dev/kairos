@@ -44,6 +44,7 @@ Your model folders on any drive, and Hugging Face. The window shows the same und
 kairos library                           every model in your folders: size, what it is, whether the engine runs its type
 kairos library folders add D:\Models     watch a folder; main FOLDER is where downloads go; drop FOLDER leaves its files alone
 kairos library rename 2 "New name"       kairos library move 2 C:\models       kairos library rm 2
+kairos library setup 4 [--name NAME]     make a found model ready to load: the engine checks it; asks first if it fetches anything
 kairos library search qwen 35b --engine  look on Hugging Face; show OWNER/NAME lists the versions; get OWNER/NAME N downloads one
 kairos downloads                         how far downloads are; pause, resume, cancel
 ```
@@ -53,6 +54,9 @@ kairos downloads                         how far downloads are; pause, resume, c
 - A delete lists the files and the size first, and needs a typed yes. They go to the Recycle Bin when they fit in it; else only for good, and it says so.
 - The folders of Ollama and LM Studio are left out. A drive that does not answer shows its models as away and slows nothing down.
 - A search sends only the words you typed.
+- Set up (a button on each model the engine runs that is not set up yet) is the same check and setup as Models > "Use local model files": the engine
+  says what the files are and plans the setup. With nothing to fetch it starts at once; when it would fetch model files or a drafter, the sizes are
+  shown first. Load the model on the Models page when it is ready.
 
 ## Changes, activity and apps
 

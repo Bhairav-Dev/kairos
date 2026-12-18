@@ -17,7 +17,7 @@ export function ownModelFolder(configFolder) {
 }
 
 /** Answers one request: { status, body }. `pick` opens the folder chooser. */
-export function createLibraryRoutes({ library, huggingFace, downloads, pick, room = folder => { const s = statfsSync(folder); return s.bavail * s.bsize; } }) {
+export function createLibraryRoutes({ library, huggingFace, downloads, pick, setup = null, room = folder => { const s = statfsSync(folder); return s.bavail * s.bsize; } }) {
   return async function handle(method, path, body, query) {
     const [area, id, action] = path.split('/').filter(Boolean).slice(2);
     const ok = (b, status = 200) => ({ status, body: b });
@@ -44,6 +44,12 @@ export function createLibraryRoutes({ library, huggingFace, downloads, pick, roo
       if (method === 'PATCH' && !action) return ok(await library.rename(id, body.name));
       if (method === 'POST' && action === 'move') return ok(await library.move(id, body.folder), 202);
       if (method === 'GET' && action === 'delete') return ok(await library.plan(id));
+      // One click: the same check and setup as Models > "Use local model files" (library-setup.mjs), asked first only when something is fetched.
+      if (method === 'POST' && action === 'setup' && setup) {
+        const found = (await library.view()).items.find(i => i.id === id);
+        if (!found) throw fail('This model is not in your folders any more. Look again.', 404);
+        return ok(await setup(found, { label: body.name ?? null, confirm: body.confirm === true }));
+      }
     }
     if (area === 'delete' && method === 'POST') return ok(await library.remove(String(body.token ?? ''), { forever: body.forever === true }));
     if (area === 'move' && id === 'cancel' && method === 'POST') return ok(library.cancelMove());

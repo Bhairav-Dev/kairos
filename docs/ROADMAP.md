@@ -82,7 +82,9 @@ the app list. The agent component already ships the terminal parts (node-pty, xt
 `kairos` command in the same change, with a test: to-do list, models, memory, helpers. A window that only the app can show is said so in the terminal.
 
 **Built on 2026-12-17:** search, versions with sizes and fit, downloads, watched folders, rename, move and delete (`server/library.mjs`, Models > Library,
-`kairos library`). Not yet: setting up a found model from the library in one click, Kairos's own test jobs on a model, models with terms to accept, renaming or moving
+`kairos library`). Also built on 2026-12-17: Set up in one click (`server/library-setup.mjs`), the engine's own check and plan, asking first only when
+something is fetched; tested on this computer up to that question (the only candidate, Qwen3.8-Flash-Next, would fetch a drafter and possibly missing
+model files, so the setup itself was not run). Not yet: Kairos's own test jobs on a model, models with terms to accept, renaming or moving
 a model that is in use, files other than GGUF from Hugging Face.
 
 **Watched model folders (asked for on 2026-12-16).** The person names folders, on any drive, and Kairos keeps an eye on them.

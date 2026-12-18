@@ -45,8 +45,24 @@ function DeleteDialog({ plan, close, act, busy }: { plan: Plan; close: () => voi
   </Dialog>;
 }
 
+interface SetupAnswer { started: boolean; message?: string; launchOnly?: boolean; confirm?: SetupWhat; title?: string; custom?: boolean; label?: string | null }
+interface SetupWhat { title: string; custom: boolean; label: string | null; gb: number; modelGb: number; atMost: boolean; drafterGb: number; diskNeededGb: number; diskFreeGb: number | null; folder: string | null; takes: string | null; ram: string | null }
+
+/** One click: the engine checks the files and plans the setup; it starts at once, or asks first when it would fetch something (server/library-setup.mjs). */
+function SetupDialog({ what, close, go, busy }: { what: SetupWhat; close: () => void; go: () => void; busy: boolean }) {
+  return <Dialog open compact title={<span>{say('Set up {0}?', [what.title])}</span>} onClose={() => !busy && close()} actions={<>
+    <Btn onClick={close} disabled={busy}>Cancel</Btn><Btn variant="primary" disabled={busy} onClick={go}>{say('Set up and download {0} GB', [what.gb.toFixed(1)])}</Btn></>}>
+    <p>{what.modelGb > 0 ? say(what.atMost ? 'The engine could not tell that every file is here, so it may fetch up to {0} GB of the model (only what is missing).' : 'It fetches {0} GB of the model that is missing.', [what.modelGb.toFixed(1)]) : null}
+      {what.drafterGb > 0 ? ` ${say('It also fetches the drafter that makes answers faster ({0} GB).', [what.drafterGb.toFixed(1)])}` : ''}</p>
+    <p className="lib-sub">{say('It prepares about {0} GB in {1} ({2} GB free).', [what.diskNeededGb, what.folder ?? '?', what.diskFreeGb ?? '?'])}{what.takes ? ` ${say('It takes {0}.', [what.takes])}` : ''}{what.ram === 'fits' ? ` ${say('It fits in this computer\'s memory.')}` : what.ram ? ` ${what.ram}` : ''}</p>
+  </Dialog>;
+}
+
 function ModelRow({ model, folders, act, busy, askDelete }: { model: Model; folders: Folder[]; act: Act; busy: boolean; askDelete: (id: string) => void }) {
   const [mode, setMode] = useState<'rename' | 'move' | null>(null), [name, setName] = useState(model.name);
+  const [setup, setSetup] = useState<SetupAnswer | null>(null);
+  const canSetUp = model.kind === 'chat' && model.engine && !model.usedBy && !model.problem && !model.own && !model.away;
+  const startSetup = (confirm: boolean) => void act(async () => setSetup(await api.post<SetupAnswer>(`/api/library/models/${model.id}/setup`, { confirm })));
   const targets = folders.filter(f => !f.own && !f.away && f.path !== model.root), [to, setTo] = useState('');
   const locked = model.own ? 'Kairos keeps this one itself. Remove it on the Models page.' : model.usedBy ? say('In use: {0}. Remove that model there first.', [model.usedBy]) : model.away ? 'The drive does not answer right now.' : null;
   const state = model.problem ? <span className="lib-sub--warn">{model.problem}</span> : model.usedBy ? <span className="lib-sub--good">{say('In use: {0}', [model.usedBy])}</span> : model.kind !== 'chat' ? KIND[model.kind] : model.engine ? 'Kairos can run this type' : 'Needs another engine';
@@ -60,11 +76,15 @@ function ModelRow({ model, folders, act, busy, askDelete }: { model: Model; fold
       </div>
       <span className="lib-row__size">{size(model.bytes)}</span>
       <span className="lib-row__acts" title={locked ?? undefined}>
+        {canSetUp ? <Btn size="sm" variant="primary" disabled={busy || setup?.started} title={say('Make {0} ready to load in Kairos', [model.name])} onClick={() => startSetup(false)}>{setup?.started ? say('Setting up…') : say('Set up')}</Btn> : null}
         <IconBtn name="pencil" size={16} title={say('Rename {0}', [model.name])} disabled={busy || !!locked} onClick={() => setMode(mode === 'rename' ? null : 'rename')}/>
         <IconBtn name="folder" size={16} title={targets.length ? say('Move {0}', [model.name]) : 'Add a second folder to move models'} disabled={busy || !!locked || !targets.length} onClick={() => { setTo(targets[0].path); setMode(mode === 'move' ? null : 'move'); }}/>
         <IconBtn name="trash" size={16} title={say('Delete {0}', [model.name])} disabled={busy || !!locked} onClick={() => askDelete(model.id)}/>
       </span>
     </div>
+    {setup?.started ? <div className="lib-inline"><span className="lib-sub lib-sub--good">{say('Setting up {0}. Follow it on the Models page; it can be loaded there when it is ready.', [setup.label ?? setup.title ?? model.name])}</span><Btn size="sm" onClick={() => { window.location.hash = '#/models'; }}>Models</Btn></div> : null}
+    {setup && !setup.started && !setup.confirm && setup.message ? <div className="lib-inline"><span className="lib-sub lib-sub--warn">{setup.message}</span><Btn size="sm" onClick={() => setSetup(null)}>OK</Btn></div> : null}
+    {setup?.confirm ? <SetupDialog what={setup.confirm} busy={busy} close={() => setSetup(null)} go={() => startSetup(true)}/> : null}
     {mode === 'move' ? <div className="lib-inline"><span>{say('Move to')}</span><Select ariaLabel={say('Move to')} value={to} translateLabels={false} options={targets.map(f => ({ value: f.path, label: `${f.path} (${f.free === null ? '?' : size(f.free)} free)` }))} onChange={setTo}/><Btn size="sm" variant="primary" disabled={busy || !to} onClick={() => void act(() => api.post(`/api/library/models/${model.id}/move`, { folder: to })).then(ok => { if (ok) setMode(null); })}>Move</Btn><Btn size="sm" onClick={() => setMode(null)}>Cancel</Btn></div> : null}
   </li>;
 }

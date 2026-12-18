@@ -19,6 +19,7 @@ import { createTodo, todoFile } from './todo.mjs';
 import { createTodoRunner } from './todo-run.mjs';
 import { createLibrary } from './library.mjs';
 import { createHuggingFace } from './hugging-face.mjs';
+import { setUpFound } from './library-setup.mjs';
 import { createLibraryRoutes, ownModelFolder } from './library-routes.mjs';
 import { createUndo } from './undo.mjs';
 import { createActivity } from './activity.mjs';
@@ -1224,7 +1225,9 @@ const todo = createTodo({
 // The folder of the run settings is known from the first moment (as in native-control.mjs): it is what protects the files in use.
 const kairosInstall = process.env.STRATA_INSTALL_DIR ?? join(dirname(process.env.STRATA_COMPONENTS_DIR), 'install');
 const library = createLibrary({ file: join(store.DATA_DIR, 'library.json'), configFolders: () => [{ folder: kairosInstall, by: 'Kairos' }, { folder: join(process.env.LOCALAPPDATA ?? homedir(), 'Strata', 'install'), by: 'Strata' }], ownFolder: () => ownModelFolder(kairosInstall), changed: () => hub.send('library', {}) });
-const libraryRoutes = createLibraryRoutes({ library, huggingFace: createHuggingFace(), downloads: fileDownloads, pick: async typed => (typed ? { path: typed } : chooseFolder('Choose a folder with models')) });
+/** Sets up a model found in the library (library-setup.mjs): Control checks the files, plans the setup, and it starts; a setup that would fetch something is shown first. */
+const librarySetup = (found, options) => setUpFound(found, options, { native, busy: () => storageChanging });
+const libraryRoutes = createLibraryRoutes({ library, huggingFace: createHuggingFace(), downloads: fileDownloads, pick: async typed => (typed ? { path: typed } : chooseFolder('Choose a folder with models')), setup: librarySetup });
 // The side panel (side-routes.mjs): undo points and the record of every agent turn, the project's apps, terminals, the browser in the person's hands.
 const undo = createUndo({ dir: join(store.DATA_DIR, 'undo'), forbidden: () => [store.DATA_DIR, resolve(HERE, '..', '..'),process.env.STRATA_COMPONENTS_DIR], changed: () => hub.send('side', { what: 'changes' }) });
 const activity = createActivity({ dir: store.DATA_DIR, changed: () => hub.send('side', { what: 'feed' }) });
