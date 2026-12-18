@@ -1,0 +1,41 @@
+# Settings that matter
+
+Most of Kairos works without changing anything. These are the settings worth knowing. The Settings screen has a search box:
+typing the name below finds the setting.
+
+## Per chat
+
+| Setting | Where | Values |
+|---|---|---|
+| **Mode** | Beside the message box; `--mode` or `/mode` in a terminal | **Chat only** (no tools) · **Ask first** (asks before commands and file changes; the usual) · **Read only** (reads and plans, changes nothing) · **Auto** (reads, edits and runs commands without asking) |
+| **Thinking** | Beside the message box; `--effort` or `/effort` | Off, Low, Medium, High, Max. More thinking is slower and often better. |
+| **Folder** | When the chat starts; `--dir` or `/folder` | The one folder the chat works in. |
+
+Read the [Safety and privacy](Safety-and-Privacy) page before using **Auto**.
+
+## Settings screen
+
+| Setting | What it does |
+|---|---|
+| **New chats** | What a new chat starts with: its mode, its thinking and how long one answer may be. A chat you are in keeps its own choice. |
+| **Helpers** | Off · This computer · Online, with the online model and the dollar limits per job and per day. See [Use online helpers](Use-Online-Helpers). |
+| **Helper time limit** | Stops a helper that works longer than this. Off lets helpers run as long as they need. |
+| **Tools** (its own panel) | Switch groups of the agent's tools on and off: run commands, read and change files, find files, long-running jobs, open web pages, search the web, helpers, goals, questions for you, to-do list, skills, show results, and the browser. See [The agent's tools](Agent-Tools). |
+| **Models** (its own panel) | Online connections and their keys (for example OpenRouter), used by online helpers. |
+| **Auto-load last used model** | Load the last model when Kairos starts, if it is ready on disk. |
+| **Check for updates automatically** | See [Versions and Strata](Versions-and-Strata): Kairos's updater never contacts Strata. |
+| **Appearance** | Dark (the default on first run), Light or System, and reading size, width, spacing and motion. |
+| **Context and memory** | How older messages are summarised and how much RAM to keep free. Some of these are marked experimental. |
+
+## Voice
+
+Set in the voice bar of the window, or with `kairos voice set`: the voice, its speed (0.8 to 1.3), how long a conversation stays
+open (30 seconds by default), whether replies are spoken, and the thinking before a spoken answer (Low by default).
+See [Talk with Kairos by voice](Talk-with-Kairos-by-Voice).
+
+## Files outside the app
+
+| File | What it is |
+|---|---|
+| `.claude/launch.json` in a project folder | The project's apps for the side panel. See [Use the side panel](Use-the-Side-Panel). |
+| `.gitignore` in a chat folder | What it names is left out of [undo points](Take-Back-a-Change). |

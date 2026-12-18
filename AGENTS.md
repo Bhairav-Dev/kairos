@@ -20,7 +20,7 @@ Write what is true and was checked. If something is not verified, say so in the 
 
 ## Versions
 
-Kairos has its own version line (Semantic Versioning), separate from the Strata version it is based on. See `docs/VERSIONING.md`.
+Kairos has its own version line (Semantic Versioning), separate from the Strata version it is based on. See [docs/VERSIONING.md](docs/VERSIONING.md).
 Releases are tagged `kairos-vX.Y.Z`. The `vX.Y.Z` tags in this repository are Strata's.
 
 ## Never in this public repository

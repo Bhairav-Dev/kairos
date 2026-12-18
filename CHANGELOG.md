@@ -1,0 +1,59 @@
+# Changelog
+
+All notable changes to Kairos are written here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and Kairos uses [Semantic Versioning](https://semver.org) on its own version line, separate from Strata's
+(see [docs/VERSIONING.md](docs/VERSIONING.md)). Kairos releases are tagged `kairos-vX.Y.Z`.
+
+## [Unreleased]
+
+This becomes **Kairos 0.3.0**, the first Kairos release, based on **Strata 0.2.33**.
+Guides for each feature: the [wiki](https://github.com/Bhairav-Dev/kairos/wiki).
+
+### Added
+
+- **To-do list.** Give Kairos a list of jobs and it works through them alone, one at a time, each in its own chat. A job that needs
+  a yes steps aside and the next one starts; every result gets a second, read-only check; a big goal can be split into jobs; a list
+  can start at a set time and survives a restart. Tasks > To do, and `kairos todo`.
+- **Model library.** Watch model folders on any drive and see every model in them, with its size, type and whether the engine runs
+  it. Rename, move (checked copy) and delete (to the Recycle Bin when it fits, after a typed yes). Search Hugging Face and download
+  a version, with its size shown first. Models > Library, and `kairos library` and `kairos downloads`.
+- **Set up a found model in one click.** The engine checks the files and plans the setup; when it would fetch anything, the sizes
+  are shown and it waits for a yes. The **Set up** button, and `kairos library setup`.
+- **Side panel** beside the chat (Ctrl+J): a browser you can use and watch the agent in, real terminals, Files, Changes, Activity,
+  Tasks, Artifacts and Vault. Your project's apps from `.claude/launch.json` appear with a play button (`kairos apps`).
+- **Undo points.** Before the agent may change files, Kairos keeps an undo point of the folder in a store of its own; take back a
+  whole turn or single files. Changes tab, and `kairos changes`.
+- **Activity feed and replay.** What the agent did, asked and was refused, and each run recorded step by step for replay.
+  Activity tab, and `kairos activity`.
+- **Secrets vault.** Keys and passwords the agent uses by name on the sites you allow, without ever seeing them; results are
+  cleaned of every value. Sealed with a key Windows protects for your user. Vault tab, and `kairos vault`.
+- **Talk with Kairos.** An offline voice: speech to text and voices run on your computer. It knows when it is spoken to (its name,
+  an open conversation, words to someone else, its own echo) and can be interrupted. The Talk button, `kairos voice` and `kairos talk`.
+  A one-time download of about 1.05 GB.
+- **Online helpers with spending limits.** One switch: Off, This computer, or Online with one chosen model. Online requests stop by
+  themselves without internet, and Kairos keeps limits in dollars per job and per day. Settings > General > Helpers, and `kairos helpers`.
+- **Artifacts and a dashboard.** A library of pages, Markdown, SVG, CSV, JSON and text that the agent keeps across chats, with every
+  version; a dashboard of cards the agent updates. Artifacts tab, and `kairos artifacts`.
+- **Picture and video tools** with no AI model (ffmpeg, which you install): resize, crop, rotate, flip and convert pictures; trim,
+  resize, change speed, mute and convert videos; stills; sound as MP3 or WAV. Every result is a new file. Buttons in the Files tab,
+  and `kairos media`.
+- **A faster engine build for GTX 16 cards.** `scripts/build-fast-engine.ps1` builds Strata's engine with two of Strata's open pull
+  requests; on a 6 GB GTX 1660 Ti, reading a prompt went from 74-82 to 170-197 tokens a second.
+- **Documentation:** the [wiki](https://github.com/Bhairav-Dev/kairos/wiki) (published from `docs/wiki`), this changelog,
+  `docs/VERSIONING.md`, and rules for every agent working in the repository (`AGENTS.md`) to keep them current.
+
+### Changed
+
+- Based on **Strata 0.2.33** (brought in from Strata on purpose, not by an automatic update).
+- Kairos keeps its download list, records and running engines in a folder of its own instead of the installed Strata's.
+- A message that waits behind another chat's answer now says so, instead of "Reading your message…" for minutes.
+
+### Fixed
+
+- **Two chats at once.** A chat in the terminal and one in the window could act in each other's folder or browser. Each call to
+  Kairos's own tools now goes to its own chat.
+- `kairos status`, `kairos monitor` and `kairos logs` said the server could not be reached while a model was loaded in the window;
+  they now follow the model the app loaded. The shortcut script takes another build's `kairos` command off the PATH.
+- A download typed in the terminal is no longer refused.
+- The line "Failed to fetch" goes away when Kairos answers again.
+- `scripts/prepare-model.ps1` now prepares the draft layer of a GSQ-RCO model too (it was left off).

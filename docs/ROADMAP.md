@@ -211,6 +211,11 @@ other's folder or browser. Now each call carries its chat (`agent/plugins/strata
 a helper's calls count for its chat). Tested with two chats at once, each with its own photo.png: each copy landed in its own folder (before: both in
 the newer chat's folder).
 
+**Decided on 2026-12-18: documentation and versions.** The GitHub wiki is published from `docs/wiki` (Diátaxis: a tutorial, how-to guides,
+reference, explanation), and every change keeps it, `CHANGELOG.md` and the other docs current (AGENTS.md). Kairos has its own version line:
+the first release is 0.3.0, tagged `kairos-v0.3.0`, based on Strata 0.2.33 (docs/VERSIONING.md). Not yet: the app's own version strings
+(still 0.2.33) until it is checked how the updater compares them.
+
 ## Models (decided 2026-12-15)
 
 - **Everyday:** Qwen4-35B-A3B, the only open Qwen 4 model so far (Qwen4-Max is online only). Try its IQ3_XXS size (15.5 GB, 2.1 GB
