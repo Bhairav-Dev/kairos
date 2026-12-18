@@ -171,3 +171,9 @@
 .side-media__row select { padding: 2px 6px; border: 1px solid var(--st-line); border-radius: var(--st-r-md); background: var(--st-surface-2); color: var(--st-ink); font: inherit; }
 .side-media__done { color: var(--st-accent-text); }
 .side-media__error { color: var(--st-danger-text); }
+
+/* The browser in full screen: over the whole Kairos window (and the whole screen when Windows allows it). */
+.side-browser--full { position: fixed; inset: 0; z-index: 200; background: var(--st-bg); display: flex; flex-direction: column; }
+.side-browser--full .side-stage { flex: 1; }
+.side-note--action { display: flex; align-items: flex-start; gap: 8px; margin: 6px 10px; }
+.side-note--action span { flex: 1; }

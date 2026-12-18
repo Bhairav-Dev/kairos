@@ -50,6 +50,7 @@ ${p.bold('Engine tools')}
   kairos helpers             helpers: off, on this computer, or online with limits on money
   kairos artifacts           the library of kept pages and tables, with versions, and the dashboard
   kairos media FILE          image and video tools, no AI model: resize, crop, convert, trim, GIF, stills, sound
+  kairos limit [N|none]      how many conversations may work at once (others wait their turn)
   kairos changes             what the agent changed here; undo a turn   kairos activity · kairos apps
   kairos doctor              check the engine        kairos launch     guided start
   kairos tools               all of them             kairos TOOL --help
@@ -185,6 +186,17 @@ export function createSession({ api, io, p, chat, mode = 'manual', effort = 'hig
   return session;
 }
 
+/** `kairos limit [N|none]`: how many conversations may work at once (server/conversation-limit.mjs). */
+export async function limitCommand(argv, { api, p, print = t => console.log(t) }) {
+  const show = v => print(`${p.bold('Conversations at once:')} ${v.limit ?? 'no limit'} ${p.dim(`· now ${v.running} working, ${v.waiting} waiting`)}`);
+  if (!argv.length) { show(await api.get('/api/agent/conversation-limit')); return 0; }
+  const word = argv[0].toLowerCase();
+  const max = word === 'none' || word === 'off' || word === '0' ? null : Number(word);
+  if (max !== null && !Number.isInteger(max)) throw new KairosError('kairos limit N  (1, 2, 3, 4, 6 or 8)  ·  kairos limit none');
+  show(await api.post('/api/agent/conversation-limit', { max }));
+  return 0;
+}
+
 /* ---- the program ---- */
 async function ensureModel(api, io, p, interactive) {
   const state = await api.get('/api/native');
@@ -216,8 +228,8 @@ async function main(argv) {
   if (argv[0] === 'tools') return engineTool(['--help']);
   if (argv[0] === 'code') throw new KairosError('Just run `kairos`: that is the agent.');
   if (ENGINE_COMMANDS.includes(argv[0])) return engineTool(argv);
-  const listing = argv[0] === 'chats' && argv.length === 1, todo = argv[0] === 'todo', library = argv[0] === 'library', side = ['changes', 'activity', 'apps'].includes(argv[0]), vaultWord = argv[0] === 'vault', voiceWord = argv[0] === 'voice', talkWord = argv[0] === 'talk', helpersWord = argv[0] === 'helpers', artifactsWord = argv[0] === 'artifacts', mediaWord = argv[0] === 'media';
-  let options = parseArgs(listing || todo || library || side || vaultWord || voiceWord || talkWord || helpersWord || artifactsWord || mediaWord ? [] : argv);
+  const listing = argv[0] === 'chats' && argv.length === 1, todo = argv[0] === 'todo', library = argv[0] === 'library', side = ['changes', 'activity', 'apps'].includes(argv[0]), vaultWord = argv[0] === 'vault', voiceWord = argv[0] === 'voice', talkWord = argv[0] === 'talk', helpersWord = argv[0] === 'helpers', artifactsWord = argv[0] === 'artifacts', mediaWord = argv[0] === 'media', limitWord = argv[0] === 'limit';
+  let options = parseArgs(listing || todo || library || side || vaultWord || voiceWord || talkWord || helpersWord || artifactsWord || mediaWord || limitWord ? [] : argv);
   if (options.help) { console.log(HELP(p)); return 0; }
   if (options.version) { console.log(`Kairos ${JSON.parse(readFileSync(join(HOST_DIR, 'package.json'), 'utf8')).version}`); return 0; }
 
@@ -250,6 +262,7 @@ async function main(argv) {
 
   if (vaultWord) return vaultCommand(argv.slice(1), { api, p });
   if (mediaWord) return mediaCommand(argv.slice(1), { api, p, folder });
+  if (limitWord) return limitCommand(argv.slice(1), { api, p });
   if (helpersWord) return helpersCommand(argv.slice(1), { api, p });
   if (artifactsWord) {
     const typed = text => new Promise(r => { const rl = readline.createInterface({ input: process.stdin, output: process.stdout }); rl.question(text, a => { rl.close(); r(a); }); });

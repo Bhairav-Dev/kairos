@@ -1158,6 +1158,12 @@ function applyEvent(e: StreamEvent) {
     case 'library':
       window.dispatchEvent(new Event('strata:library'));
       break;
+    case 'signin': {
+      // Kairos signed in to a site with a saved login (site-logins.mjs).
+      const d = data as { site?: string; steps?: string[] };
+      if (d?.steps?.length) pushToast('info', say('Signed in to {0}', [String(d.site ?? '')]), say('With your saved login. The password stayed in the vault.'));
+      break;
+    }
     case 'artifacts':
       window.dispatchEvent(new Event('strata:artifacts'));
       break;

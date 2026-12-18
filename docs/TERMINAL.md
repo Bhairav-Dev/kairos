@@ -83,6 +83,7 @@ Keys and passwords the agent may use by name, without ever seeing them:
 kairos vault                                    the secrets: names, sites, how often used (never a value)
 kairos vault add NAME SITE [SITE…] [--note TEXT]   asks for the value without showing it
 kairos vault sites NAME SITE [SITE…]            kairos vault rm NAME
+kairos vault login NAME SITE USER [--manual] [--no-remember]   a saved login: Kairos signs in to SITE by itself
 ```
 
 - A secret works only on the sites you name. The agent fills it into a page field or sends it in a web request; what comes back is cleaned of it.
@@ -118,6 +119,17 @@ kairos media frames FILE --every 5 | --count 10 | --at 1:05    kairos media soun
 - Every result is a new file beside the original (photo-edited.webp, photo-edited-2.webp, ...); nothing is written over. Only files in the chat's folder
   (or the folder you run kairos in) are read and written.
 - The agent has the same tools, and the side panel's Files tab has buttons under a picture or video. They need ffmpeg (winget install Gyan.FFmpeg).
+
+## Conversations at once
+
+```text
+kairos limit            how many conversations may work at once, and how many are working and waiting now
+kairos limit 2          at most two; a third waits its turn and says so in its chat
+kairos limit none       no limit (the default)
+```
+
+One model on one graphics card answers one request at a time: conversations working together take turns and each is slower. The same
+setting is in the window: Settings > General > Conversations at once.
 
 ## Helpers
 

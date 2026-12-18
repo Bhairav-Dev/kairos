@@ -37,6 +37,13 @@ Guides for each feature: the [wiki](https://github.com/Bhairav-Dev/kairos/wiki).
 - **Picture and video tools** with no AI model (ffmpeg, which you install): resize, crop, rotate, flip and convert pictures; trim,
   resize, change speed, mute and convert videos; stills; sound as MP3 or WAV. Every result is a new file. Buttons in the Files tab,
   and `kairos media`.
+- **Stay signed in.** Kairos's browser keeps one profile, so sign-ins and "remember me" last across restarts. **Saved logins** in the
+  vault: Kairos fills in the e-mail and password on that site's sign-in page by itself and ticks "remember me"; the model never sees
+  the password (`kairos vault login`, and the agent's `browser_sign_in`). **Sign in yourself** opens the page in a normal browser window
+  on the same profile, for Google and "verify you are human" checks, which refuse an automated browser.
+- **Full screen** for the side panel's browser.
+- **Conversations at once.** An optional limit (Settings > General, `kairos limit`): over it, a new conversation waits its turn and says
+  so. No limit unless you set one.
 - **A faster engine build for GTX 16 cards.** `scripts/build-fast-engine.ps1` builds Strata's engine with two of Strata's open pull
   requests; on a 6 GB GTX 1660 Ti, reading a prompt went from 74-82 to 170-197 tokens a second.
 - **Documentation:** the [wiki](https://github.com/Bhairav-Dev/kairos/wiki) (published from `docs/wiki`), this changelog,

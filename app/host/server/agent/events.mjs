@@ -108,6 +108,7 @@ const GENERIC_VERBS = ['Using a tool', 'Used a tool', 'The tool failed'];
 /** The browser tool server's tools (Settings -> Tools): the card says what happened to the page, not the tool's internal name. */
 const BROWSER_VERBS = {
   browser_search: ['Searching in the browser', 'Searched in the browser', "Couldn't search in the browser"],
+  browser_sign_in: ['Signing in with a saved login', 'Signed in with a saved login', "Couldn't sign in"],
   secret_list: ['Looking at the vault', 'Looked at the vault', "Couldn't read the vault"],
   media_info: ['Looking at a media file', 'Looked at a media file', "Couldn't read the media file"],
   image_edit: ['Editing a picture', 'Edited a picture', "Couldn't edit the picture"],

@@ -216,6 +216,18 @@ reference, explanation), and every change keeps it, `CHANGELOG.md` and the other
 the first release is 0.3.0, tagged `kairos-v0.3.0`, based on Strata 0.2.33 (docs/VERSIONING.md). Not yet: the app's own version strings
 (still 0.2.33) until it is checked how the updater compares them.
 
+**Measured and built on 2026-12-18: conversations at once.** Two chats share the one model slot: the engine answers them strictly in turn at full
+speed (about 38 to 45 tokens a second), so each waiting chat waits about one answer (one chat 6.8 s; two 7.1 and 11.2 s; three 6, 10 and 14.2 s).
+The slow speeds seen before were the waiting counted into the speed. Settings > General > Conversations at once and `kairos limit N|none` cap how
+many chats work at once (`server/conversation-limit.mjs`); the rest wait in line and are told why. No cap unless set.
+
+**Built on 2026-12-18: staying signed in.** Kairos's browser keeps one profile (`browser/profile` in the data folder), so sign-ins and
+"remember me" cookies last across restarts; a second browser at the same time gets a copy. Saved logins in the vault (`server/site-logins.mjs`,
+`kairos vault login`, the agent's `browser_sign_in`) fill and send a site's sign-in form by themselves, on that site only. Sites that refuse an
+automated browser (Google, Cloudflare checks) are signed in to by the person in a normal browser window on the same profile ("Sign in yourself"
+in the Browser tab); Kairos does not try to get past those checks. Also: a full-screen button for the Browser tab. Tested on a local sign-in page:
+signed in by itself with "remember me" ticked, still signed in after the browser was restarted, and the normal window's sign-ins used after it closed.
+
 ## Models (decided 2026-12-15)
 
 - **Everyday:** Qwen4-35B-A3B, the only open Qwen 4 model so far (Qwen4-Max is online only). Try its IQ3_XXS size (15.5 GB, 2.1 GB

@@ -42,6 +42,10 @@ export function BrowserTab({ chat }: { chat: string | null }) {
   const act = async (work: () => Promise<unknown>) => { setBusy(true); setError(''); try { await work(); return true; } catch (e) { setError(e instanceof Error ? e.message : String(e)); return false; } finally { setBusy(false); } };
   const send = (action: object) => api.post('/api/side/browser', { chat: chat ?? '', ...action });
   const open = (url: string) => void act(() => send({ kind: 'open', url }));
+  const [full, setFull] = useState(false), [note, setNote] = useState(''), root = useRef<HTMLDivElement | null>(null);
+  const realFull = useRef(false);
+  // Esc in Windows' full screen ends it: the browser goes back to the panel too.
+  useEffect(() => { const changed = () => { if (document.fullscreenElement) realFull.current = true; else if (realFull.current) { realFull.current = false; setFull(false); } }; document.addEventListener('fullscreenchange', changed); return () => document.removeEventListener('fullscreenchange', changed); }, []);
   const [fit, setFit] = useState(() => localStorage.getItem('kairos.side.fit') !== '0');
   useEffect(() => {
     try { localStorage.setItem('kairos.side.fit', fit ? '1' : '0'); } catch { /* private window */ }
@@ -65,15 +69,24 @@ export function BrowserTab({ chat }: { chat: string | null }) {
     if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); void send({ kind: 'text', text: e.key }).catch(() => {}); return; }
     if (e.key === 'Tab' || e.key.length > 1 || e.ctrlKey || e.metaKey) { e.preventDefault(); void send({ kind: 'key', key: e.key, code: e.code, keyCode: e.keyCode, modifiers: mods(e) }).catch(() => {}); }
   };
-  return <div className="side-browser">
+  const toggleFull = () => {
+    const next = !full; setFull(next);
+    // The whole screen when Windows lets the window go full screen; else the browser fills the Kairos window.
+    if (next) void root.current?.requestFullscreen?.().catch(() => {}); else if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+  };
+  const signInYourself = () => void act(async () => { await send({ kind: 'normal-window', url: view?.url ?? '' }); setNote(say('A normal browser window opened with this page. Sign in there yourself (Google and "verify you are human" checks work there), tick "remember me", then close that window: this browser then uses the sign-in and keeps it.')); });
+  return <div ref={root} className={`side-browser${full ? ' side-browser--full' : ''}`} onKeyDown={e => { if (e.key === 'Escape' && full && e.target === e.currentTarget) toggleFull(); }}>
     <form className="side-addr" onSubmit={e => { e.preventDefault(); typing.current = false; if (address.trim()) open(address); }}>
       <IconBtn name="chevron" size={15} title="Back" disabled={busy || !view?.active} onClick={() => void act(() => send({ kind: 'back' }))}/>
       <span className="side-fwd"><IconBtn name="chevron" size={15} title="Forward" disabled={busy || !view?.active} onClick={() => void act(() => send({ kind: 'forward' }))}/></span>
       <IconBtn name="refresh" size={15} title="Reload" disabled={busy || !view?.active} onClick={() => void act(() => send({ kind: 'reload' }))}/>
       <IconBtn name={fit ? 'contract' : 'expand'} size={15} title={fit ? say('Show the page at desktop size') : say('Fit the page to the panel, so it can be read')} disabled={busy || !view?.active} onClick={() => setFit(!fit)}/>
+      <IconBtn name="globe" size={15} title={say('Sign in yourself, in a normal browser window (for Google, and sites that check you are human)')} disabled={busy} onClick={signInYourself}/>
+      <IconBtn name={full ? 'contract' : 'fullscreen'} size={15} title={full ? say('Leave full screen (Esc)') : say('Full screen')} onClick={toggleFull}/>
       <input className="st-input" aria-label={say('Address or words to search')} placeholder={say('Address, or words to search')} value={address} onFocus={() => { typing.current = true; }} onBlur={() => { typing.current = false; }} onChange={e => setAddress(e.target.value)}/>
     </form>
-    {chat ? <Apps chat={chat} open={open} act={act} busy={busy}/> : null}
+    {note ? <p className="side-note side-note--action"><Icon name="info" size={14}/><span>{note}</span><button type="button" className="side-link" onClick={() => setNote('')}>{say('OK')}</button></p> : null}
+    {chat && !full ? <Apps chat={chat} open={open} act={act} busy={busy}/> : null}
     {error ? <ErrorNotice message={error} onDismiss={() => setError('')}/> : null}
     {view?.active && view.frame ? <div ref={stage} className="side-stage" tabIndex={0} role="application" aria-label={say('The page. Click it to use it with the mouse and keyboard.')} {...ime.events} onMouseDown={mouse('down')} onMouseUp={mouse('up')} onMouseMove={move} onWheel={wheel} onKeyDown={key} onContextMenu={e => e.preventDefault()}>
       <img src={view.frame} alt={view.title || say('The page')} draggable={false} style={{ aspectRatio: `${view.viewport.width} / ${view.viewport.height}` }}/>

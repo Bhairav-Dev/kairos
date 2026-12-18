@@ -28,9 +28,11 @@ import { createTerminals, loadPty } from './terminals.mjs';
 import { createSideRoutes } from './side-routes.mjs';
 import { createVoiceSetup } from './voice-setup.mjs';
 import { createOnlineHelpers, normalizeHelpers } from './helpers-online.mjs';
+import { createConversationLimit, LIMIT_CHOICES, validLimit } from './conversation-limit.mjs';
 import { createVoiceEngine, VOICE_DEFAULTS } from './voice-engine.mjs';
 import { createVoiceRoutes } from './voice-routes.mjs';
 import { createVault, runVaultTool } from './vault.mjs';
+import { createSiteLogins } from './site-logins.mjs';
 import { ARTIFACT_TOOL_NAMES, createArtifactLibrary, runArtifactTool } from './artifact-library.mjs';
 import { SESSION_KEY as CHAT_SESSION_KEY } from './agent/plugins/strata-chat-tag.mjs';
 import { createMediaTools, inside as mediaInside, MEDIA_TOOL_NAMES, runMediaTool } from './media-tools.mjs';
@@ -231,6 +233,8 @@ const native=createNativeControl({control,beforeUpdate:()=>agent.prepareForUpdat
    pinned component (STRATA_HARNESS_DIR), not part of this host, so its absence is a visible capability
    state and the chat falls back to the direct path with a notice, never silently to another model. */
 // What the person chose in Settings -> Tools (tool groups, web search service and key, the browser, their own tools).
+// Conversations at once (conversation-limit.mjs): no limit unless the person sets one in Settings.
+const conversations = createConversationLimit({ limit: () => validLimit(store.get().agentChat?.maxConversations) ?? null });
 // Helpers (helpers-online.mjs): Off, This computer, or Online on one chosen model with spending limits. Off is the Tools group "helpers" switched off.
 const helperJobs = new Map();   // chatId → when its turn started: what "this job" means for the per-job limit
 let lastHelperJob = null;      // helpers often answer after the turn that started them ended: they still count for that job
@@ -271,6 +275,9 @@ const visualBrowserToken = randomBytes(32).toString('hex');
 const shellBridgePort = (() => { try { return process.env.STRATA_SHELL_BRIDGE ? Number(new URL(process.env.STRATA_SHELL_BRIDGE).port) : null; } catch { return null; } })();
 const visualBrowser = createVisualBrowserManager({
   hostPort: () => PORT,
+  // One kept profile, so sign-ins and "remember me" last across restarts; saved logins are filled in after a page loads (site-logins.mjs).
+  homeProfile: join(store.DATA_DIR, 'browser', 'profile'),
+  onPageLoad: page => siteLogins.onPage(page),
   forbiddenPorts: () => [
     ...native.readyInstances().map(i => Number(i.port)).filter(Number.isFinite),
     ...(shellBridgePort ? [shellBridgePort] : []),
@@ -1236,7 +1243,7 @@ const activity = createActivity({ dir: store.DATA_DIR, changed: () => hub.send('
 const projectApps = createProjectApps({ changed: () => hub.send('side', { what: 'apps' }) });
 const terminals = createTerminals({ pty: loadPty([resolve(HERE, '..', '..', 'harness'), process.env.STRATA_HARNESS_DIR, join(process.env.STRATA_COMPONENTS_DIR ?? '', 'harness')]), changed: () => hub.send('side', { what: 'terminals' }) });
 const sideRoutes = createSideRoutes({ root: chatId => chatRoot(chatId), undo, activity, apps: projectApps, terminals, workspaceOf: path => workspaces.find(w => resolve(w.path).toLowerCase() === resolve(String(path)).toLowerCase()) ?? null,
-  browser: (chatId, action, folder) => visualBrowser.person(chatId, action, { workspacePath: folder }) });
+  browser: (chatId, action, folder) => (action?.kind === 'normal-window' ? visualBrowser.normalWindow(chatId, action.url) : visualBrowser.person(chatId, action, { workspacePath: folder })) });
 // The artifact library (artifact-library.mjs): pages, documents and tables kept across chats with every version, and the dashboard.
 const artifactLibrary = createArtifactLibrary({ dir: join(store.DATA_DIR, 'artifacts'), changed: what => hub.send('artifacts', what) });
 // Image and video tools with no AI model (media-tools.mjs): ffmpeg, in the chat's folder, never over a file.
@@ -1251,6 +1258,7 @@ const voiceRoute = createVoiceRoutes({ setup: voiceSetup, engine: voiceEngine, s
 const voiceSweep = setInterval(() => voiceEngine.sweep(), 30_000); voiceSweep.unref?.();
 // The secrets vault (vault.mjs): the agent uses a secret by name, only on its sites, and never sees it.
 const vault = createVault({ file: join(store.DATA_DIR, 'vault.json') });
+const siteLogins = createSiteLogins({ vault, said: r => hub.send('signin', r) });
 const todoTimer = setInterval(() => todo.tick(), 3000);
 todoTimer.unref();
 
@@ -1431,8 +1439,9 @@ async function api(req, res, path, method, url) {
         if (ARTIFACT_TOOL_NAMES.includes(body.name)) {
           return json(res, 200, { text: await vault.scrub(runArtifactTool(artifactLibrary, body.name, body.args ?? {}, { mode: ctx.mode, chatId: ctx.sessionId })), frame: null, includeImage: false });
         }
-        if (['secret_list', 'browser_fill_secret', 'secret_web_request'].includes(body.name)) {
+        if (['secret_list', 'browser_fill_secret', 'secret_web_request', 'browser_sign_in'].includes(body.name)) {
           const text = await runVaultTool(vault, body.name, body.args ?? {}, { mode: ctx.mode, page: () => visualBrowser.getState(ctx.sessionId)?.url ?? null,
+            signIn: () => visualBrowser.withPage(ctx.sessionId, page => siteLogins.onPage({ ...page, force: true })),
             fill: (ref, value) => executeVisualBrowserTool(visualBrowser, { sessionId: ctx.sessionId, name: 'browser_type', args: { ref, text: value }, workspacePath: ctx.workspacePath, mode: ctx.mode, history: ctx.history }) });
           return json(res, 200, { text: await vault.scrub(text), frame: null, includeImage: false });
         }
@@ -2630,6 +2639,13 @@ async function api(req, res, path, method, url) {
     return json(res, 200, config);
   }
   if (path === '/api/agent/compaction' && method === 'GET') return json(res, 200, compactionView());
+  if (path === '/api/agent/conversation-limit' && method === 'GET') return json(res, 200, { ...conversations.state(), choices: LIMIT_CHOICES });
+  if (path === '/api/agent/conversation-limit' && method === 'POST') {
+    const b = await readBody(req), max = validLimit(b.max);
+    if (max === undefined) return error(res, 400, `Choose no limit or one of ${LIMIT_CHOICES.join(', ')}.`);
+    store.update({ agentChat: { ...(store.get().agentChat ?? {}), maxConversations: max } });
+    return json(res, 200, { ...conversations.state(), choices: LIMIT_CHOICES });
+  }
   if (path === '/api/agent/helper-limit' && method === 'GET') return json(res, 200, { helperLimitMin: helperLimitMin(store.get().agentChat?.helperLimitMin) });
   if (path === '/api/agent/helper-limit' && method === 'POST') {
     const body = await readBody(req);
@@ -2939,6 +2955,9 @@ async function api(req, res, path, method, url) {
       if (capability.state !== 'unavailable') {
         const skipped = mcpSkippedNotices(capability.skippedServers);
         for (const notice of skipped) res.write(`${JSON.stringify({ type: 'notice', ...notice })}\n`);
+        // The person's limit on conversations at once (conversation-limit.mjs): over it, this one waits its turn and says so in its chat.
+        const admitted = await conversations.enter(chatId, { signal: controller.signal, say: text => { if (!res.writableEnded && !res.destroyed) res.write(`${JSON.stringify({ type: 'status', phase: 'waiting', code: 'conversation-limit', text })}\n`); } });
+        if (!admitted) { res.end(); return undefined; }
         latestVisualChatId = chatId;
         activeVisualTurns.set(chatId, {
           sessionId: chatId,
@@ -2951,6 +2970,7 @@ async function api(req, res, path, method, url) {
           await runAgentTurn({ res, controller, chatId, body, message, workspaceId, images });
         } finally {
           activeVisualTurns.delete(chatId);
+          conversations.leave(chatId);
         }
         res.end();
         return undefined;

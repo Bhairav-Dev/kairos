@@ -10,7 +10,7 @@
 
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
@@ -51,6 +51,26 @@ export function readDevToolsPortFile(profileDir) {
 }
 
 /** Delete stale `strata-vbrowser-*` folders in `tmpdir()` older than `maxAgeMs` (default 2 hours). */
+/** A throw-away copy of a kept profile: its sign-ins (cookies, local storage) without its caches. A file the running browser holds is left out. */
+/** Marks the kept profile as held by the person's own window (normalWindow). */
+const NORMAL_WINDOW = '\u0000normal-window';
+
+export function copyOfProfile(home) {
+  const dir = mkdtempSync(join(tmpdir(), 'strata-vbrowser-'));
+  const skip = /[\\/](Cache|Code Cache|GPUCache|DawnCache|GrShaderCache|ShaderCache|Crashpad|CacheStorage|ScriptCache)([\\/]|$)|[\\/](SingletonLock|SingletonCookie|SingletonSocket|lockfile|DevToolsActivePort)$/i;
+  const copy = (from, to) => {
+    let entries = [];
+    try { entries = readdirSync(from, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      const src = join(from, e.name), dst = join(to, e.name);
+      if (skip.test(src)) continue;
+      try { if (e.isDirectory()) { mkdirSync(dst, { recursive: true }); copy(src, dst); } else if (e.isFile()) copyFileSync(src, dst); } catch { /* a file the browser holds: left out */ }
+    }
+  };
+  copy(home, dir);
+  return dir;
+}
+
 export function sweepTempDirs({ baseDir = tmpdir(), maxAgeMs = TEMP_DIR_MAX_AGE_MS, now = Date.now } = {}) {
   let swept = 0;
   let entries = [];
@@ -329,7 +349,11 @@ export function createVisualBrowserManager({
   busy = () => false,
   idleMs = IDLE_TTL_MS,
   startMs = 45_000,                                        // a computer busy with a model or a test run starts a browser slowly
+  homeProfile = null,                                      // a profile that is kept (sign-ins, "remember me"); null: a throw-away one per chat
+  onPageLoad = null,                                       // ({ sessionId, url, evaluate }) after each page has loaded: saved logins (site-logins.mjs)
 } = {}) {
+  let homeOwner = null;                                    // the chat whose browser uses the kept profile now (one browser at a time can)
+  let normal = null;                                       // the person's own window on the kept profile (normalWindow), while it is open
   if (sweepOnInit) {
     try { sweepTempDirs(); } catch { /* best effort */ }
   }
@@ -406,6 +430,12 @@ export function createVisualBrowserManager({
     const found = findBrowserImpl();
     if (!found.found || !found.path) {
       throw new Error('No Chrome, Microsoft Edge, or Chromium browser was found on this computer.');
+    }
+    if (homeProfile && (!sess.profileDir || sess.profileKept)) {
+      mkdirSync(homeProfile, { recursive: true });
+      const free = !homeOwner || homeOwner === sess.sessionId || (homeOwner !== NORMAL_WINDOW && !sessions.get(homeOwner)?.proc);
+      if (free) { homeOwner = sess.sessionId; sess.profileDir = homeProfile; sess.profileKept = true; }
+      else { sess.profileDir = copyOfProfile(homeProfile); sess.profileKept = false; }   // in use: a copy, still signed in; what changes in it is not kept
     }
     const profileDir = sess.profileDir ?? mkdtempSync(join(tmpdir(), 'strata-vbrowser-'));
     sess.profileDir = profileDir;
@@ -497,6 +527,13 @@ export function createVisualBrowserManager({
     });
     // A link that opens a new tab: there is one tab here, so the page is shown in it (followPopup).
     cdp.on('Page.windowOpen', params => { if (/^https?:/i.test(params.url ?? '')) sess.popup = params.url; });
+    // After each page has loaded: a saved login for its site is filled in by Kairos (site-logins.mjs), never by the model.
+    if (typeof onPageLoad === 'function') cdp.on('Page.loadEventFired', () => {
+      void (async () => {
+        try { const url = await evaluate(sess, 'location.href'); await onPageLoad({ sessionId: sess.sessionId, url, evaluate: expression => evaluate(sess, expression) }); }
+        catch { /* a page that went away, or a login that could not be filled: the page is as it was */ }
+      })();
+    });
 
     cdp.on('Runtime.consoleAPICalled', params => {
       if (params.type === 'error') {
@@ -836,6 +873,14 @@ export function createVisualBrowserManager({
   }
 
   /** Ends the browser program of a chat and waits until it has let go of its profile folder. */
+  /** The open page of a chat's browser, for the host's own work on it (saved logins): its address and a way to run a script in it. */
+  async function withPage(sessionId, work) {
+    const sess = sessions.get(String(sessionId));
+    if (!sess?.cdp || sess.cdp.closed) throw Object.assign(new Error('No page is open in this chat\'s browser.'), { status: 409 });
+    const url = await evaluate(sess, 'location.href');
+    return work({ sessionId: sess.sessionId, url, evaluate: expression => evaluate(sess, expression) });
+  }
+
   async function stopBrowser(sess) {
     const proc = sess.proc, gone = !proc || proc.exitCode !== null ? Promise.resolve() : new Promise(done => proc.once('exit', done));
     if (sess.cdp && !sess.cdp.closed) { try { await sess.cdp.call('Browser.close', {}, 3000); } catch {} }
@@ -872,7 +917,8 @@ export function createVisualBrowserManager({
         }
       }
     }
-    if (sess.profileDir) {
+    if (sess.profileKept) { if (homeOwner === sess.sessionId) homeOwner = null; }
+    else if (sess.profileDir) {
       const userDataDir = sess.profileDir;
       setTimeout(() => { try { rmSync(userDataDir, { recursive: true, force: true }); } catch {} }, 800).unref?.();
       setTimeout(() => { try { rmSync(userDataDir, { recursive: true, force: true }); } catch {} }, 3000).unref?.();
@@ -880,7 +926,31 @@ export function createVisualBrowserManager({
     emit(sess, false);
   }
 
+  /**
+   * Sign in yourself: the kept profile in an ordinary window of the person's browser, with no automation attached. Google refuses to sign in
+   * an automated browser and Cloudflare's "verify you are human" fails in one; in this window it is the person's own browser. Kairos's
+   * browser lets go of the profile while the window is open, and uses the sign-ins from it once it is closed.
+   */
+  async function normalWindow(sessionId, url = '') {
+    if (!homeProfile) throw Object.assign(new Error('This browser keeps no profile.'), { status: 409 });
+    if (normal && normal.exitCode === null) return { open: true, already: true };
+    const found = findBrowserImpl();
+    if (!found.found || !found.path) throw new Error('No Chrome, Microsoft Edge, or Chromium browser was found on this computer.');
+    let target = 'about:blank';
+    try { const u = new URL(String(url)); if (/^https?:$/.test(u.protocol)) target = u.href; } catch { /* a blank window */ }
+    for (const s of sessions.values()) if (s.profileKept && s.proc) await stopBrowser(s);
+    mkdirSync(homeProfile, { recursive: true });
+    rmSync(join(homeProfile, 'DevToolsActivePort'), { force: true });
+    homeOwner = NORMAL_WINDOW;
+    normal = spawnImpl(found.path, [`--user-data-dir=${homeProfile}`, '--no-first-run', '--no-default-browser-check', '--new-window', target], { stdio: 'ignore', windowsHide: false });
+    normal.once('exit', () => { normal = null; if (homeOwner === NORMAL_WINDOW) homeOwner = null; const s = sessions.get(String(sessionId)); if (s) { addStep(s, 'person', 'You closed the sign-in window: the sign-ins in it are used now'); emit(s, true); } });
+    normal.once('error', () => { normal = null; if (homeOwner === NORMAL_WINDOW) homeOwner = null; });
+    return { open: true };
+  }
+
   return {
+    withPage,
+    normalWindow,
     available() {
       return findBrowserImpl();
     },
