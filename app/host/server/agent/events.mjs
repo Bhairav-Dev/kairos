@@ -110,6 +110,8 @@ const BROWSER_VERBS = {
   browser_search: ['Searching in the browser', 'Searched in the browser', "Couldn't search in the browser"],
   browser_sign_in: ['Signing in with a saved login', 'Signed in with a saved login', "Couldn't sign in"],
   secret_list: ['Looking at the vault', 'Looked at the vault', "Couldn't read the vault"],
+  memory_search: ['Searching earlier chats', 'Searched earlier chats', "Couldn't search earlier chats"],
+  memory_read: ['Reading an earlier chat', 'Read an earlier chat', "Couldn't read the earlier chat"],
   media_info: ['Looking at a media file', 'Looked at a media file', "Couldn't read the media file"],
   image_edit: ['Editing a picture', 'Edited a picture', "Couldn't edit the picture"],
   video_edit: ['Editing a video', 'Edited a video', "Couldn't edit the video"],

@@ -32,6 +32,8 @@ import { createConversationLimit, LIMIT_CHOICES, validLimit } from './conversati
 import { createVoiceEngine, VOICE_DEFAULTS } from './voice-engine.mjs';
 import { createVoiceRoutes } from './voice-routes.mjs';
 import { createVault, runVaultTool } from './vault.mjs';
+import { createMemory } from './memory/memory.mjs';
+import { MEMORY_TOOL_NAMES, runMemoryTool } from './memory/tools.mjs';
 import { createSiteLogins } from './site-logins.mjs';
 import { ARTIFACT_TOOL_NAMES, createArtifactLibrary, runArtifactTool } from './artifact-library.mjs';
 import { SESSION_KEY as CHAT_SESSION_KEY } from './agent/plugins/strata-chat-tag.mjs';
@@ -846,6 +848,7 @@ async function runAgentTurn({ res, controller, chatId, body, message, workspaceI
   if (!['plan', 'chat'].includes(turnMode) && !/^\/(compact|goal\s*$)/i.test(message.trim())) point = await Promise.race([undo.before(cwd, { chatId, title: String(message).replace(/\s+/g, ' ').slice(0, 120), mode: turnMode, run: runId }), new Promise(r => setTimeout(r, 30_000, { why: 'The folder took too long to picture.' }))]).catch(() => null);
   const settle = (tokensOut, error) => {
     helperJobs.delete(chatId);
+    memory.nudge();
     if (entry) serving.finish(entry.id, { tokensOut, durationMs: Date.now() - started, ...(error ? { error } : {}) });
     void (async () => {
       const after = point?.id ? await undo.after(cwd, point.id).catch(() => null) : null;
@@ -873,6 +876,13 @@ async function runAgentTurn({ res, controller, chatId, body, message, workspaceI
           write({ type: 'memories-used', memories: recalled.memories });
         }
       } catch { /* recall never blocks a turn */ }
+    }
+    // Memory: what earlier chats said that matches this message (memory/memory.mjs), with where and when. Never blocks a turn.
+    if (recallOn() && !/^\//.test(message.trim()) && !message.startsWith('SCRIPT:') && body.wake !== true) {
+      try {
+        const recalled = await Promise.race([memory.recall(rawUserMessage, { chatId }), new Promise(r => setTimeout(r, 6000, null))]);
+        if (recalled?.block) { message = `${message}\n\n${recalled.block}`; write({ type: 'memory-recall', items: recalled.items }); }
+      } catch (e) { console.warn('[kairos] memory: recall failed:', e.message); }
     }
     const goalLine = /^\/goal(?:\s+([\s\S]*))?$/i.exec(message.trim());
     const planLine = /^\/plan(?:\s+([\s\S]*))?$/i.exec(message.trim());
@@ -1259,6 +1269,16 @@ const voiceSweep = setInterval(() => voiceEngine.sweep(), 30_000); voiceSweep.un
 // The secrets vault (vault.mjs): the agent uses a secret by name, only on its sites, and never sees it.
 const vault = createVault({ file: join(store.DATA_DIR, 'vault.json') });
 const siteLogins = createSiteLogins({ vault, said: r => hub.send('signin', r) });
+// Kairos's memory (docs/MEMORY.md, memory/): every chat indexed by words and meaning, re-ranked; vectors made only while no chat works.
+let memorySent = 0, memoryLater = null;
+const memoryChanged = () => { const send = () => { memorySent = Date.now(); memoryLater = null; hub.send('memory', memory.status()); }; if (Date.now() - memorySent > 1000) send(); else memoryLater ??= setTimeout(send, 1000); };
+const memoryPlaces = [];   // folders the person named for copies of memory's files (POST /api/recall/setup { from })
+const memory = createMemory({ dataDir: store.DATA_DIR, componentsDir: process.env.STRATA_COMPONENTS_DIR ? process.env.STRATA_COMPONENTS_DIR : join(store.DATA_DIR, 'components'), chatStore,
+  folderOf: id => chatFolders.get(id) ?? null, busy: () => agent.runningTurns().length > 0,
+  places: () => [...memoryPlaces, ...library.folders(), join(homedir(), '.cache', 'huggingface', 'hub')], log: line => console.log(`[kairos] ${line}`), changed: memoryChanged });
+// Reading every chat into the index waits until Kairos has started (and loaded its model): memory never slows the start.
+setTimeout(() => void memory.syncAll().catch(e => console.warn('[kairos] memory: could not read the chats:', e.message)), 30_000).unref();
+const recallOn = () => process.env.KAIROS_RECALL !== '0' && store.get().memory?.recall !== false;
 const todoTimer = setInterval(() => todo.tick(), 3000);
 todoTimer.unref();
 
@@ -1345,7 +1365,7 @@ async function api(req, res, path, method, url) {
           const body = JSON.parse((await readRaw(req, 512 * 1024 * 1024)).toString('utf8') || '{}');
           return chatStore.importMany(body.sessions);
         });
-        for (const imported of result.imported) hub.send('chats', { id: imported, rev: chatStore.rev(imported), from });
+        for (const imported of result.imported) { hub.send('chats', { id: imported, rev: chatStore.rev(imported), from }); memory.noteSaved(imported); }
         return json(res, 200, result);
       }
       if (id && method === 'GET') {
@@ -1363,6 +1383,7 @@ async function api(req, res, path, method, url) {
           return chatStore.save(id, text, { baseRev: typeof base === 'string' && /^\d+$/.test(base) ? Number(base) : null, durable: saveMode !== 'checkpoint' });
         });
         hub.send('chats', { id, rev: saved.rev, from });
+        memory.noteSaved(id);
         return json(res, 200, saved);
       }
       if (id && method === 'DELETE') {
@@ -1370,6 +1391,7 @@ async function api(req, res, path, method, url) {
         try { helperRecords.forget(id); } catch (err) { console.warn('[strata] Could not remove helper history:', err.code); }
         try { void agent.forget(id); } catch { /* best-effort cleanup */ }
         hub.send('chats', { id, deleted: true, from });
+        try { memory.noteDeleted(id); } catch (err) { console.warn('[kairos] memory: could not forget a deleted chat:', err.message); }
         return json(res, 200, removed);
       }
     } catch (e) {
@@ -1435,6 +1457,9 @@ async function api(req, res, path, method, url) {
           const holder = turns.length > 1 && typeof body.args?.path === 'string' ? turns.filter(c => { try { return existsSync(mediaInside(c.root, body.args.path)); } catch { return false; } }) : [];
           const use = holder.length === 1 ? holder[0] : { t: ctx, root: ctx.sessionId && ctx.sessionId !== 'default' ? chatRoot(ctx.sessionId) : ctx.workspacePath };
           return json(res, 200, { text: await runMediaTool(mediaTools, body.name, body.args ?? {}, { root: use.root, mode: use.t.mode }), frame: null, includeImage: false });
+        }
+        if (MEMORY_TOOL_NAMES.includes(body.name)) {
+          return json(res, 200, { text: await vault.scrub(await runMemoryTool(memory, body.name, body.args ?? {}, { chatId: ctx.sessionId })), frame: null, includeImage: false });
         }
         if (ARTIFACT_TOOL_NAMES.includes(body.name)) {
           return json(res, 200, { text: await vault.scrub(runArtifactTool(artifactLibrary, body.name, body.args ?? {}, { mode: ctx.mode, chatId: ctx.sessionId })), frame: null, includeImage: false });
@@ -1885,6 +1910,26 @@ async function api(req, res, path, method, url) {
     } catch (e) { return error(res, e.status ?? 400, e.message); }
   }
   // --- the voice ----------------------------------------------------------
+  // --- memory (memory/memory.mjs): search every chat, its setup and status ---
+  if (path === '/api/recall' || path.startsWith('/api/recall/')) {
+    if (!req.headers['x-strata-client']) return error(res, 403, 'Not allowed.');
+    const sp = url.searchParams, day = v => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
+    try {
+      if (path === '/api/recall' && method === 'GET') return json(res, 200, await memory.search(sp.get('q') ?? '', { limit: Math.max(1, Math.min(50, Number(sp.get('limit')) || 10)), from: day(sp.get('from')), to: day(sp.get('to')), chat: sp.get('chat') || undefined }));
+      if (path === '/api/recall/status' && method === 'GET') return json(res, 200, { ...memory.status(), recall: recallOn() });
+      if (path === '/api/recall/read' && method === 'GET') return json(res, 200, memory.read(sp.get('chat') ?? '', sp.get('msg') || null, Math.max(0, Math.min(20, Number(sp.get('around') ?? 3)))));
+      if (method !== 'POST') return error(res, 405, 'Method not allowed.');
+      const body = await readBody(req);
+      if (path === '/api/recall/setup') {
+        for (const f of [].concat(body.from ?? [])) if (typeof f === 'string' && isAbsolute(f) && !memoryPlaces.includes(f)) memoryPlaces.push(f);
+        void memory.parts.start().then(() => memory.nudge(), () => {}); return json(res, 202, memory.status());
+      }
+      if (path === '/api/recall/stop') { memory.parts.stop(); return json(res, 200, memory.status()); }
+      if (path === '/api/recall/index') { await memory.syncAll(); return json(res, 200, memory.status()); }
+      if (path === '/api/recall/settings') { if (typeof body.recall === 'boolean') store.update({ memory: { ...(store.get().memory ?? {}), recall: body.recall } }); return json(res, 200, { ...memory.status(), recall: recallOn() }); }
+      return error(res, 404, 'Not found.');
+    } catch (e) { return error(res, e.status ?? 500, e.message); }
+  }
   if (path === '/api/voice' || path.startsWith('/api/voice/')) {
     if (!req.headers['x-strata-client']) return error(res, 403, 'Not allowed.');
     try { const answer = await voiceRoute(req, res, method, path, url.searchParams); if (answer === null) return; if (answer) return json(res, answer.status ?? 200, answer.body); }
@@ -3397,6 +3442,7 @@ const shutdown = async () => {
   server.closeAllConnections?.();
   await Promise.allSettled([localShare.stop(),cloudflare.stop(),native.close(),warmUp?.close(),agent.close(),visualBrowser.close()]);
   cognitiveMemoryStore.close();
+  try { memory.stop(); } catch { /* closing anyway */ }
   workspaceIndexManager.close();
   await drainChatStore(chatStore, { timeoutMs: 1000 });
   process.exit(0);

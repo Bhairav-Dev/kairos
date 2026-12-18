@@ -123,6 +123,13 @@ that knows dates raised recall. Then a real local embedding model, then a Memory
 
 **First:** Strata deletes chats seven days after they are archived (`src/lib/store.ts`). Kairos must never do that.
 
+**Built on 2026-12-18: step 1 of [MEMORY.md](MEMORY.md), records and hybrid search** (`server/memory/`, Settings > Context and
+memory > Memory of earlier chats, the chat search, `kairos recall`, `kairos memory`). Every chat kept (archived chats are no longer
+deleted) and indexed by words (FTS5) and meaning (Qwen3-Embedding-0.6B on llama.cpp, processor), re-ranked by hs-rerank-1 (ONNX,
+processor); matching earlier chats added to each message; `memory_search` and `memory_read` for the agent, allowed in Read only.
+Measured: right passage first 31/31 on made-up chats; in the app a new chat answered a question about an earlier chat, in other
+words, with the chat and day. Not yet: compiled pages, open threads, skills, the Memory screen (steps 2 and 3).
+
 **Shape (asked for on 2026-12-16): hybrid search, the agent decides when to look, and knowledge compilation.** No limit on the number of notes.
 1. *Raw records*: every chat, note and job result, kept as it was. Never rewritten.
 2. *Compiled pages*: Markdown pages by subject that link to each other, readable in Obsidian. Every fact names its source. This is the "LLM wiki" pattern.

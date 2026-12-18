@@ -12,7 +12,7 @@ test('the Windows prompt names PowerShell and the commands that do not exist', (
   const text = promptOf('win32');
   assert.match(text, /runs Windows and the shell tool is PowerShell/);
   assert.match(text, /uname, wc and grep do not exist/);
-  assert.ok(text.length < 1900, `${text.length} chars`);
+  assert.ok(text.length < 2100, `${text.length} chars`);   // 1900 until 2026-12-18; +1 sentence on memory
   assert.ok(text.startsWith(AGENT_PROMPT.split('\n\n')[0]), 'the first line stays first');
 });
 

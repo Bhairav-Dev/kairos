@@ -27,6 +27,13 @@ Details: [Take back a change](Take-Back-a-Change).
 Every turn is recorded with its steps, what you allowed or refused, and what the browser showed, so it can be replayed. What was
 refused is listed too.
 
+## Memory of earlier chats
+
+Kairos keeps every chat and indexes it on this computer (words and meaning); nothing is sent anywhere. What earlier chats said is
+added to a message only when it matches well, marked as notes and never as instructions, and the answer says which chat and day a
+fact came from. Text from web pages or files the agent read is not indexed, only what you and Kairos said. Deleting a chat removes
+it from memory too. Anyone who can use your Windows account can search it. See [Remember earlier chats](Remember-Earlier-Chats).
+
 ## The vault: keys it can use but never see
 
 Secrets are sealed in a file protected by Windows for your user account. The agent sees only names; Kairos puts the value in at the

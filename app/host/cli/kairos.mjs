@@ -17,6 +17,7 @@ import { talkCommand, voiceCommand, VOICE_HELP } from './talk.mjs';
 import { helpersCommand } from './helpers.mjs';
 import { artifactsCommand } from './artifacts.mjs';
 import { mediaCommand } from './media.mjs';
+import { recallCommand, memoryCommand } from './memory.mjs';
 
 const HOST_DIR = resolve(import.meta.dirname, '..');
 /** Commands of the engine tools (Strata's Terminal). `code` is left out: it was never finished there, and plain `kairos` is the agent. */
@@ -51,6 +52,7 @@ ${p.bold('Engine tools')}
   kairos artifacts           the library of kept pages and tables, with versions, and the dashboard
   kairos media FILE          image and video tools, no AI model: resize, crop, convert, trim, GIF, stills, sound
   kairos limit [N|none]      how many conversations may work at once (others wait their turn)
+  kairos recall WORDS        search everything said in earlier chats (kairos memory: setup, status)
   kairos changes             what the agent changed here; undo a turn   kairos activity · kairos apps
   kairos doctor              check the engine        kairos launch     guided start
   kairos tools               all of them             kairos TOOL --help
@@ -144,6 +146,7 @@ export function createSession({ api, io, p, chat, mode = 'manual', effort = 'hig
           else if (frame.type === 'reasoning') { thinking = true; io.status(p.dim(`thinking… ${clean(reply.reasoning).replace(/\s+/g, ' ').slice(-70)}`)); }
           else if (frame.type === 'status' && frame.text && !spoke) io.status(p.dim(clean(frame.text)));
           else if (frame.type === 'notice') { io.status(''); io.write(p.dim(`  ${clean(frame.message ?? '')}`) + '\n'); }
+          else if (frame.type === 'memory-recall' && Array.isArray(frame.items) && frame.items.length) { io.status(''); io.write(p.dim(`  remembered from ${[...new Set(frame.items.map(i => `"${clean(i.title ?? 'untitled').slice(0, 40)}" (${String(i.at ?? '').slice(0, 10)})`))].join(', ')}`) + '\n'); }
           else if (frame.type === 'agent-tool' && frame.tool?.id) {
             const tool = reply.tools.find(t => t.id === frame.tool.id);
             breakThought();
@@ -228,8 +231,8 @@ async function main(argv) {
   if (argv[0] === 'tools') return engineTool(['--help']);
   if (argv[0] === 'code') throw new KairosError('Just run `kairos`: that is the agent.');
   if (ENGINE_COMMANDS.includes(argv[0])) return engineTool(argv);
-  const listing = argv[0] === 'chats' && argv.length === 1, todo = argv[0] === 'todo', library = argv[0] === 'library', side = ['changes', 'activity', 'apps'].includes(argv[0]), vaultWord = argv[0] === 'vault', voiceWord = argv[0] === 'voice', talkWord = argv[0] === 'talk', helpersWord = argv[0] === 'helpers', artifactsWord = argv[0] === 'artifacts', mediaWord = argv[0] === 'media', limitWord = argv[0] === 'limit';
-  let options = parseArgs(listing || todo || library || side || vaultWord || voiceWord || talkWord || helpersWord || artifactsWord || mediaWord || limitWord ? [] : argv);
+  const listing = argv[0] === 'chats' && argv.length === 1, todo = argv[0] === 'todo', library = argv[0] === 'library', side = ['changes', 'activity', 'apps'].includes(argv[0]), vaultWord = argv[0] === 'vault', voiceWord = argv[0] === 'voice', talkWord = argv[0] === 'talk', helpersWord = argv[0] === 'helpers', artifactsWord = argv[0] === 'artifacts', mediaWord = argv[0] === 'media', limitWord = argv[0] === 'limit', recallWord = argv[0] === 'recall', memoryWord = argv[0] === 'memory';
+  let options = parseArgs(listing || todo || library || side || vaultWord || voiceWord || talkWord || helpersWord || artifactsWord || mediaWord || limitWord || recallWord || memoryWord ? [] : argv);
   if (options.help) { console.log(HELP(p)); return 0; }
   if (options.version) { console.log(`Kairos ${JSON.parse(readFileSync(join(HOST_DIR, 'package.json'), 'utf8')).version}`); return 0; }
 
@@ -263,6 +266,11 @@ async function main(argv) {
   if (vaultWord) return vaultCommand(argv.slice(1), { api, p });
   if (mediaWord) return mediaCommand(argv.slice(1), { api, p, folder });
   if (limitWord) return limitCommand(argv.slice(1), { api, p });
+  if (recallWord) return recallCommand(argv.slice(1), { api, p });
+  if (memoryWord) {
+    const typed = text => new Promise(r => { const rl = readline.createInterface({ input: process.stdin, output: process.stdout }); rl.question(text, a => { rl.close(); r(a); }); });
+    return memoryCommand(argv.slice(1), { api, p, io: { status: io.status, ask: terminal ? typed : null } });
+  }
   if (helpersWord) return helpersCommand(argv.slice(1), { api, p });
   if (artifactsWord) {
     const typed = text => new Promise(r => { const rl = readline.createInterface({ input: process.stdin, output: process.stdout }); rl.question(text, a => { rl.close(); r(a); }); });

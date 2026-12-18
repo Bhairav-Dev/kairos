@@ -11,6 +11,8 @@ These are the default places on Windows. `Documents` is your own Documents folde
 | Terminal tool settings | `%APPDATA%\Kairos\settings.json` |
 | Chats | `%USERPROFILE%\.kairos` |
 | Vault, undo points, activity feed and run records, artifacts | `%USERPROFILE%\.kairos\data` |
+| Memory's index of every chat (words and meaning) | `%USERPROFILE%\.kairos\data\memory\index.sqlite` |
+| Memory's parts (embedding engine and model, re-ranker), about 934 MB | `%LOCALAPPDATA%\Kairos\components\memory` |
 | The browser's kept sign-ins and cookies ([Stay signed in](Stay-Signed-In)) | `%USERPROFILE%\.kairos\data\browser\profile` |
 
 Folders you add to the [model library](Manage-the-Model-Library) (for example `D:\Models`) are read where they are. Kairos only

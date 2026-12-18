@@ -26,6 +26,7 @@ Read the [Safety and privacy](Safety-and-Privacy) page before using **Auto**.
 | **Auto-load last used model** | Load the last model when Kairos starts, if it is ready on disk. |
 | **Check for updates automatically** | See [Versions and Strata](Versions-and-Strata): Kairos's updater never contacts Strata. |
 | **Appearance** | Dark (the default on first run), Light or System, and reading size, width, spacing and motion. |
+| **Memory of earlier chats** (Context and memory) | Sets up search by meaning, shows what is indexed, and turns off adding matching earlier chats to each message. See [Remember earlier chats](Remember-Earlier-Chats). |
 | **Context and memory** | How older messages are summarised and how much RAM to keep free. Some of these are marked experimental. |
 
 ## Voice

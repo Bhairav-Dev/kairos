@@ -120,6 +120,19 @@ kairos media frames FILE --every 5 | --count 10 | --at 1:05    kairos media soun
   (or the folder you run kairos in) are read and written.
 - The agent has the same tools, and the side panel's Files tab has buttons under a picture or video. They need ffmpeg (winget install Gyan.FFmpeg).
 
+## Memory of earlier chats
+
+```text
+kairos recall WORDS [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--chat ID] [-n N]   search everything said in earlier chats
+kairos memory                    what is indexed, what waits, whether search by meaning is set up
+kairos memory setup [--from FOLDER]   set up the parts (sizes shown first; files already here are copied)
+kairos memory recall on|off      add matching earlier chats to each message
+kairos memory index              read every chat again now
+```
+
+In a chat, a line `remembered from "…" (day)` shows which earlier chats were added to the message. The same is in the window:
+Settings > Context and memory > Memory of earlier chats, and the chat search.
+
 ## Conversations at once
 
 ```text

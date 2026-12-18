@@ -46,6 +46,7 @@ opens it. `kairos --help` and `kairos COMMAND --help` print the help. The full d
 | `kairos apps` · `start NAME` · `stop NAME` · `log NAME` | [Use the side panel](Use-the-Side-Panel) |
 | `kairos vault` · `add NAME SITE… [--note]` · `sites NAME SITE…` · `rm NAME` | [Use the secrets vault](Use-the-Secrets-Vault) |
 | `kairos vault login NAME SITE USER [--manual] [--no-remember]` | [Stay signed in to your sites](Stay-Signed-In) |
+| `kairos recall WORDS [--from DAY] [--to DAY] [--chat ID]` · `kairos memory` · `memory setup [--from FOLDER]` · `memory recall on\|off` · `memory index` | [Remember earlier chats](Remember-Earlier-Chats) |
 | `kairos limit [N\|none]` | How many conversations may work at once; see [Settings](Settings) |
 | `kairos artifacts [WORDS]` · `show ID [N]` · `versions ID` · `restore ID N` · `save FILE [--title] [--id]` · `export ID FILE [N]` · `rm ID` · `dashboard` · `card NAME …` | [Keep artifacts and a dashboard](Keep-Artifacts-and-a-Dashboard) |
 | `kairos media FILE` · `resize` · `crop` · `rotate` · `flip` · `convert` · `trim` · `gif` · `frames` · `sound` · `mute` · `speed` | [Edit pictures and video](Edit-Pictures-and-Video) |

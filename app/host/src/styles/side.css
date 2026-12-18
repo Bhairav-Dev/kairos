@@ -177,3 +177,7 @@
 .side-browser--full .side-stage { flex: 1; }
 .side-note--action { display: flex; align-items: flex-start; gap: 8px; margin: 6px 10px; }
 .side-note--action span { flex: 1; }
+
+/* Memory results under the sidebar's chat search (MemorySearchResults): what was said in earlier chats, by meaning too. */
+.nav-memory { padding: 4px 10px 10px; border-bottom: 1px solid var(--line, rgba(127, 127, 127, 0.18)); max-height: 40vh; overflow-y: auto; }
+.nav-memory .recent-chat { width: 100%; text-align: left; }

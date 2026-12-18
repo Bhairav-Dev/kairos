@@ -1003,13 +1003,17 @@ export async function removeWorkspace(id: string) {
  * thirty of them and two matter. `Session.pinned` has existed in the type since
  * the beginning and was never written to.
  */
-export const ARCHIVED_CHAT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+/** How long an archived chat is kept. Strata deleted archived chats after seven days; Kairos keeps every chat (null = never deleted by
+ *  itself), because its memory is built from them (docs/MEMORY.md). A chat is deleted only when the person deletes it. */
+export const ARCHIVED_CHAT_RETENTION_MS: number | null = null;
 
 export function splitExpiredArchivedSessions(
   sessions: Session[],
   now = Date.now(),
   liveIds: ReadonlySet<string> = new Set(),
+  retention: number | null = ARCHIVED_CHAT_RETENTION_MS,
 ): { kept: Session[]; expired: Session[] } {
+  if (retention === null) return { kept: sessions, expired: [] };
   const kept: Session[] = [];
   const expired: Session[] = [];
   for (const s of sessions) {
@@ -1020,7 +1024,7 @@ export function splitExpiredArchivedSessions(
     // Only a chat that records WHEN it was archived can expire. A chat archived before archivedAt existed (0.2.23 and older) has no date: it
     // is never judged by its last update or its creation (that would delete every old archived chat at the first start); it is stamped first.
     const at = s.archivedAt ? Date.parse(s.archivedAt) : NaN;
-    if (Number.isFinite(at) && now - at >= ARCHIVED_CHAT_RETENTION_MS) {
+    if (Number.isFinite(at) && now - at >= retention) {
       expired.push(s);
     } else {
       kept.push(s);
@@ -2616,6 +2620,9 @@ export async function sendMessage(text: string, options: { fromLoop?: boolean; g
         } else if (type === 'deliverable') {
           const file = readDeliverable(frame);
           if (file) patchAssistant(m => ({ ...m, deliverables: mergeDeliverable(m.deliverables, file) }));
+        } else if (type === 'memory-recall' && Array.isArray(frame.items)) {
+          const recalled = (frame.items as Record<string, unknown>[]).filter(i => typeof i?.chat === 'string').slice(0, 5).map(i => ({ chat: String(i.chat), msg: String(i.msg ?? ''), at: typeof i.at === 'string' ? i.at : null, title: typeof i.title === 'string' ? i.title : null, score: Number(i.score) || 0 }));
+          if (recalled.length) patchAssistant(m => ({ ...m, recalled }));
         } else if (type === 'skills-used') {
           const skills = readSkills(frame);
           if (skills.length) patchAssistant(m => ({ ...m, skills }));

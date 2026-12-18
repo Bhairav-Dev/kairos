@@ -32,16 +32,43 @@ really deletes it, from every layer. Adding and being searchable are two steps; 
 
 ### 2. Hybrid search
 
-Both kinds of search from the start, fused into one ranking (reciprocal rank fusion), then re-ranked:
+Both kinds of search from the start, then re-ranked (decided on 2026-12-18, after measuring on the test laptop):
 
-- **Words:** SQLite FTS5 with BM25 (built into Node, already used in Kairos). The strongest cheap default as the collection grows.
-- **Meaning:** a small local embedding model on the processor (the graphics card is full with the main model), so "the shirt shop"
-  finds "the clothing store". Its download is shown with its size and waits for your yes.
-- **Re-ranking** of the top results by a small local re-ranker, if it is fast enough on this processor; measured before it is kept.
+- **Words:** SQLite FTS5 with BM25 (built into Node, already used in Kairos).
+- **Meaning:** Qwen3-Embedding-0.6B (Q8_0 GGUF, Apache-2.0), run by llama.cpp's `llama-server` on the processor (the graphics card is
+  full with the main model): 145 ms to embed a question; indexing about 130 tokens a second on 4 cores.
+- **Re-ranking:** hindsight-ai's `hs-rerank-1` (MIT, a 114M cross-encoder trained for conversation memory), int8 ONNX on the
+  processor, in a process of its own (the voice engine loads another copy of the ONNX runtime). The candidates of both searches
+  are merged and the re-ranker orders them.
 - **Dates and scope are part of the search**, not a filter afterwards: "last week", "in the Printify chats", "this folder".
 
-QMD (MIT) does words + meaning + re-ranking over Markdown with small local models and can run inside the host: it is tried first,
-on this computer, because of its open Windows problems. If it fails, the same is built on SQLite FTS5 plus a vector table.
+**Measured on 2026-12-18** (31 questions about made-up chats on different days, 6 of them reworded with no shared key words;
+175 passages of about 231 words, many of them decoys on the same subjects; 4 processor cores, no chat running):
+
+| Search | Right passage first | In the top 3 | Reworded, first | Time to re-rank 20 |
+|---|---|---|---|---|
+| Words only | 16/31 | 17/31 | 0/6 | |
+| Meaning only | 28/31 | 30/31 | 5/6 | |
+| Words + meaning, fused, no re-ranker | 18/31 | 25/31 | 1/6 | |
+| + hs-rerank-1 | 31/31 | 31/31 | 6/6 | 1.4 s (2.3 s worst) |
+| + Qwen3-Reranker-0.6B | 29/31 | 30/31 | 6/6 | 50 s (57 s worst) |
+
+Fusing the two rankings without a re-ranker was worse than meaning alone (word matches on small talk and decoys); the re-ranker
+fixed that. Qwen3-Reranker is too slow for every answer here. The test set was written for this test and is small.
+
+**Built on 2026-12-18 (step 1), and measured again through Kairos's own code** (the same 31 questions; each made-up passage a chat
+of its own; 4 processor cores): the right passage first for 31/31, reworded 6/6; about 2 s a search (median, 4 to 6 s at worst,
+the first one starting the models); the recall note held the answer for 22/31 questions, with 1 wrong passage among the 22 notes;
+an unrelated question added no note. Indexing the 117 passages of the test laptop's real chats took 95 s.
+
+What the measuring changed: on whole passages the re-ranker gives the best order, but a fact inside a long passage of small talk
+scored as low as 0.002 even when it ranked first, so a fixed bar on whole passages dropped right answers. Each result shown is
+therefore scored again in 60-word windows: its best window is its match score (right answers mostly 0.57 to 1.0, wrong ones mostly
+under 0.14, unrelated questions 0.000) and the part quoted. A memory goes into the note at 0.4 or more; the search tool hides
+nothing and says when nothing matches well.
+
+QMD was looked at first and left out: open Windows problems (hangs, broken installs, its native part blocked by Smart App
+Control), and its own copies of SQLite and llama.cpp inside the host.
 
 ### 3. Knowledge compilation
 
@@ -74,6 +101,7 @@ doubles, and reports what it covered and what it changed. Pages are plain Markdo
 
 - A **Memory** screen and `kairos memory`: the profile, pages, threads, skills, what the compiler last changed, and what is not
   indexed yet. Correct, forget (from every layer), pin what must never change.
+- Kairos's memory is Kairos's own: it never reads from or writes to another application's data.
 - Only your own words and the work's results become memory. Text from web pages, files or emails the agent read is not memory unless
   you say so, and text in a memory is never an instruction (planted memories are tested for). Vault secrets never go into memory.
 - Optional: changes to the profile wait for your yes.
@@ -81,8 +109,9 @@ doubles, and reports what it covered and what it changed. Pages are plain Markdo
 
 ## Order of building
 
-1. **Records and hybrid search:** keep every chat, the index (words + meaning, QMD tried first), quick recall, `memory_search` and
-   `memory_read`, and `kairos recall`. Needs the embedding model download (asked first).
+1. **Records and hybrid search:** keep every chat, the index (words + meaning), the re-ranker, quick recall, `memory_search` and
+   `memory_read`, and `kairos recall`. The parts are set up like the voice: pinned and checked, or taken from a copy already on
+   the computer when its checksum matches.
 2. **Compilation:** the idle compiler, the profile, subject pages with their checks, open threads, the diary; the Memory screen and
    `kairos memory`.
 3. **Learning from work:** skills from experience, and the agent's deeper multi-step looking measured against the simple recall.

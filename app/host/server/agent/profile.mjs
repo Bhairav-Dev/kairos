@@ -21,8 +21,9 @@ import { VISUAL_BROWSER_TOOLS } from '../visual-browser-tools.mjs';
 import { VAULT_TOOLS } from '../vault.mjs';
 import { ARTIFACT_TOOLS } from '../artifact-library.mjs';
 import { MEDIA_TOOLS } from '../media-tools.mjs';
+import { MEMORY_TOOLS } from '../memory/tools.mjs';
 /** The tools of Kairos's own tool server (agent/visual-browser-mcp.mjs), for the chat tag. */
-const OWN_SERVER_TOOLS = [...VISUAL_BROWSER_TOOLS, ...VAULT_TOOLS, ...ARTIFACT_TOOLS, ...MEDIA_TOOLS].map(t => t.name);
+const OWN_SERVER_TOOLS = [...VISUAL_BROWSER_TOOLS, ...VAULT_TOOLS, ...ARTIFACT_TOOLS, ...MEDIA_TOOLS, ...MEMORY_TOOLS].map(t => t.name);
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';

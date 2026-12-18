@@ -8,6 +8,7 @@
 - [Take back a change](Take-Back-a-Change)
 - [Secrets vault](Use-the-Secrets-Vault)
 - [Stay signed in](Stay-Signed-In)
+- [Remember earlier chats](Remember-Earlier-Chats)
 - [Online helpers](Use-Online-Helpers)
 - [Artifacts and dashboard](Keep-Artifacts-and-a-Dashboard)
 - [To-do list](Run-a-To-Do-List)

@@ -38,9 +38,13 @@ In **Read only** mode the vault tools refuse, artifact tools only read, and medi
 
 ## Memory
 
-`memory_remember`, `memory_recall`, `memory_list` and `memory_forget`. Memory today is modest: it saves when the model calls
-`memory_remember` or after phrases like "from now on", and recalls at a chat's first turn. A better memory is planned
-(see [`docs/ROADMAP.md`](https://github.com/Bhairav-Dev/kairos/blob/main/docs/ROADMAP.md)).
+Two kinds:
+
+- **Earlier chats** (`memory_search`, `memory_read`, Kairos's own tool server): search everything said in every chat, by words and
+  by meaning, re-ranked, and open a chat at a message. They only read, so they never ask first and work in **Read only** mode.
+  Matching earlier chats are also added to each message by themselves. See [Remember earlier chats](Remember-Earlier-Chats).
+- **Saved notes** (`memory_remember`, `memory_recall`, `memory_list`, `memory_forget`): short notes the model saves itself, or
+  after phrases like "from now on", recalled at a chat's first turn.
 
 ## Two chats at once
 

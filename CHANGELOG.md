@@ -11,6 +11,11 @@ Guides for each feature: the [wiki](https://github.com/Bhairav-Dev/kairos/wiki).
 
 ### Added
 
+- **Memory of earlier chats.** Every chat is kept and searchable by words and by meaning (Qwen3-Embedding), re-ranked
+  (hs-rerank-1), all on this computer; matching earlier chats are added to each message, and the agent can search and open them
+  (`memory_search`, `memory_read`). The chat search and `kairos recall` search what was said; Settings > Memory of earlier chats and
+  `kairos memory setup` set it up, copying files already on the computer instead of downloading them. Archived chats are no longer
+  deleted after seven days.
 - **To-do list.** Give Kairos a list of jobs and it works through them alone, one at a time, each in its own chat. A job that needs
   a yes steps aside and the next one starts; every result gets a second, read-only check; a big goal can be split into jobs; a list
   can start at a set time and survives a restart. Tasks > To do, and `kairos todo`.
