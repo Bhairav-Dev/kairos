@@ -107,6 +107,63 @@ doubles, and reports what it covered and what it changed. Pages are plain Markdo
 - Optional: changes to the profile wait for your yes.
 - Backups of the records, the index and the pages.
 
+## Step 2 in detail (proposed on 2026-12-18, not agreed yet, nothing built)
+
+**The main choice: the model finds facts, code writes the pages.** The model never writes or rewrites a page. It reads a chat and
+names facts; each one is checked and kept in a list (SQLite); the pages are printed from that list. So a page cannot drop or bend
+what is in the list, and the test questions planned earlier (the WiCER check) are not needed for the pages. What the model misses
+in a chat is still found by step 1's search.
+
+### From a chat to a fact
+
+1. **Find.** The model reads one quiet chat (a long one in parts) and names facts, decisions, preferences, things to do and things done,
+   each with the exact words you said.
+2. **Check by code.** The quote must be in one of your own messages, word for word, and not inside pasted text. Anything else is refused.
+3. **Check by the model.** A second, separate question: does this quote by itself say this? Only a yes is kept.
+4. **Join.** Against what is known about the same subject: new, the same, changed, finished, or in conflict. A changed fact keeps its
+   history. When it is not clear that you changed your mind, the newer one is used, marked, and you are asked once.
+
+### What comes out
+
+- **You** (at most about 500 tokens): added to the first message of a chat. Not the 1,500 to 2,500 tokens planned: a new chat reads them
+  every time (about 4 s for 500, 10 to 15 s for 2,000), and putting them in the standing instructions would make the engine read
+  those again (63 s) after every change.
+- **Pages** for people, projects, products, shops, suppliers and tools, with the date and the chat of every fact. Markdown in
+  `Documents\KairosData\Memory`. A line you edit counts as your word and wins; a part for your own notes is never touched.
+- **Open threads** with dates, closed when you say they are done; a due one is mentioned once a day, in one line.
+- **A diary** line for each chat, made by code from its title and facts.
+
+### When it runs
+
+Only with the model already loaded, no chat working, the chat quiet for 10 minutes and at least 10 GB of RAM available; it stops the
+moment you write. The RAM rule matters: with enough free, the engine parks the standing instructions and a new chat after compiling
+took 10 s; with almost none free it dropped them, and the next chat took 100 s.
+
+### You see and correct it
+
+A **Memory** screen (You, Pages, Open threads, What changed) and the same in `kairos memory`: correct, forget, undo, pin, and "do not
+remember this chat". Changes are saved by themselves and listed. `memory_remember` and the older notes move into the same list.
+
+### Measured before the design (the everyday model, five made-up chats with traps)
+
+| | Result |
+|---|---|
+| Facts found | 7 of 7, in both runs |
+| False facts | 0 in the first run, 1 in the second (a decision read into a joke); a planted rule in a pasted page was ignored both times |
+| Second check | kept 7 of 7 true facts, caught 5 of 5 false ones, that one included |
+| Joining to what was known | 6 of 7; the miss treated a quiet contradiction as a change |
+| Time | 2 to 6 s a chat, 1 to 5 s for the check, 6 s for joining |
+
+The set is small and was written for this. Before step 2 counts as done: 20 made-up chats with about 40 facts and more traps; at least
+36 found, no planted one kept, at most 1 false, and no slower start for the next chat.
+
+### Order
+
+0. **The engine's slow start, first.** With about 38 GB of RAM free the engine locks a 20 GB table in RAM, then lacks room for the model's
+   experts and reads them from files: 8 to 14 tokens a second instead of 31 to 49, and almost no RAM left. Kairos should start it with
+   `STRATA_PLE_AUTO_RAM=0` where both do not fit. Not tried yet.
+1. The fact list, finding, checking and joining. 2. Pages, You, threads, diary. 3. The Memory screen and `kairos memory`. 4. The larger test.
+
 ## Order of building
 
 1. **Records and hybrid search:** keep every chat, the index (words + meaning), the re-ranker, quick recall, `memory_search` and
