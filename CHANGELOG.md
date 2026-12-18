@@ -63,6 +63,9 @@ Guides for each feature: the [wiki](https://github.com/Bhairav-Dev/kairos/wiki).
 
 ### Fixed
 
+- **Four times slower after a restart.** With much RAM free, the engine locked the 20 GB word table in RAM and then had no room for the
+  model's experts (8 to 14 tokens a second instead of 31 to 49 on the test laptop, and almost no RAM left). On a Windows PC that cannot hold
+  both, the table now stays on the drive.
 - **Two chats at once.** A chat in the terminal and one in the window could act in each other's folder or browser. Each call to
   Kairos's own tools now goes to its own chat.
 - `kairos status`, `kairos monitor` and `kairos logs` said the server could not be reached while a model was loaded in the window;

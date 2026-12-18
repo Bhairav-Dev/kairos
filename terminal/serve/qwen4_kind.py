@@ -585,6 +585,45 @@ def with_ram_keep_env(cfg: dict, args: list, env: dict, *, ram_gib: float | None
     return env
 
 
+PLE_AUTO_RAM_NAME = "STRATA_PLE_AUTO_RAM"
+PLE_ROOM_GIB = 32          # Windows, the programs a person has open and the engine's own pinned buffers, beside the table, the model and the RAM kept free
+PLE_ON_DISK_NOTE = "the {table:.0f} GiB word table stays on the drive: in RAM beside the model it needs a PC with about {need:.0f} GiB and this one has {ram:.0f} (STRATA_PLE_AUTO_RAM=1 in the config lets the engine decide)"
+
+
+def _file_gib(path) -> float | None:
+    from pathlib import Path
+    try:
+        return Path(path).stat().st_size / 2**30
+    except OSError:
+        return None
+
+
+def with_ple_table_env(cfg: dict, args: list, env: dict, *, ram_gib: float | None = None, windows: bool | None = None, discrete: bool | None = None, announce: bool = True) -> dict:
+    """Kairos, 2026-12-18: STRATA_PLE_AUTO_RAM=0 for a Windows start of the GGUF build on a PC that cannot hold the word (PLE) table and the model's experts in RAM together.  The engine locks the table in
+    RAM when enough is free at that moment (right after a restart, say) and only then finds no room for the expert arena: it keeps no expert on the card, reads them from the files and leaves the PC almost
+    no RAM.  Measured on 64 GB and a GTX 1660 Ti with the same model: 8 to 14 tokens a second instead of 31 to 49.  Every fast start read the table directly from the drive.
+    A value that is already there (the person's), or a --ple-io of theirs, is left as it is; so is a PC with room for both."""
+    args = [str(a) for a in args or []]
+    if PLE_AUTO_RAM_NAME in env or "--ple-io" in args:
+        return env
+    keep = ram_keep_for(cfg, args, ram_gib=ram_gib, windows=windows, discrete=discrete)
+    if keep <= 0:
+        return env
+    table, model = (_file_gib(args[args.index(f) + 1]) if f in args[:-1] else None for f in ("--ple-gguf", "--native"))
+    if table is None or model is None:
+        return env
+    if ram_gib is None:
+        from strata_control import conversation_cache_size
+        ram_gib = conversation_cache_size.host_ram_mib()[0] / 1024.0
+    need = table + model + keep + PLE_ROOM_GIB
+    if ram_gib >= need:
+        return env
+    if announce:
+        print(f"[strata] Qwen4-35B-A3B: {PLE_ON_DISK_NOTE.format(table=table, need=need, ram=ram_gib)}", flush=True)
+    env[PLE_AUTO_RAM_NAME] = "0"
+    return env
+
+
 def with_exact_default_env(cfg: dict, env: dict, *, archs=None, announce: bool = True) -> dict:
     """env with the EXACT switches of the card for a .strata build (Compact / Balanced / Ultra on strata-q4-lite, HIP, engine >= 0.1.76): STRATA_HALO_Q4=1 + STRATA_HALO_Q4_EXACT=1 on a matched Strix Halo,
     STRATA_RDNA23=1 + STRATA_RDNA23_EXACT=1 on a gfx1100 (qwen4_family.exact_default_env).  Called after the config's own env entries went into env: a name of either pair in env, from the person's shell or the
