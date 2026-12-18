@@ -159,6 +159,13 @@ before relying on it, on the processor only, because the graphics card is full w
 - **Dashboard:** no such thing exists. Plan: a Dashboard screen that shows an agent-owned page from the data folder, and a tool
   for the agent to update it (the memory tool is a ready pattern), refreshed by Strata's scheduled tasks.
 
+**Built on 2026-12-17** (`server/artifact-library.mjs`, the side panel's Artifacts tab, `kairos artifacts`): a library across chats (HTML pages, Markdown,
+SVG, CSV, JSON, text) where every version is kept and an old one can be made the newest again; a dashboard of cards (a value with a label, a short text,
+a table) that the agent sets by name. Agent tools: artifact_save, artifact_list, artifact_read, dashboard_update (served with the browser tools; plan mode
+only reads). Tested with the real local model: it saved a price list and set a card, then read the list, saved a raised-price version with a note and
+changed the card. Not yet: the `present` tool and the per-chat preview panel feeding the library, editing in the panel, scheduled tasks that refresh
+the dashboard by themselves (a to-do job or a Task can ask the agent to).
+
 ## 4. Better at 3D, games, web and UI: tools first, then training
 
 Qwen4-35B-A3B can be trained (Apache-2.0, full weights published). Not on a 6 GB card; on a rented one.

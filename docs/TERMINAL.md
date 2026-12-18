@@ -84,6 +84,22 @@ kairos vault sites NAME SITE [SITE…]            kairos vault rm NAME
 - A secret works only on the sites you name. The agent fills it into a page field or sends it in a web request; what comes back is cleaned of it.
 - The vault is a file in Kairos's data, sealed with a key that Windows keeps for your user only. Nothing, the window included, shows a value again.
 
+## Artifacts and the dashboard
+
+Pages, documents and tables the agent keeps for you, across chats, with every version (the side panel's Artifacts tab in the window):
+
+```text
+kairos artifacts [WORDS]                the library, newest first
+kairos artifacts show ID [N]            an artifact (version N) · kairos artifacts versions ID · kairos artifacts restore ID N
+kairos artifacts save FILE [--title T] [--id ID]    keep a file · kairos artifacts export ID FILE [N] · kairos artifacts rm ID
+kairos artifacts dashboard              the dashboard's cards
+kairos artifacts card NAME [--value V] [--label L] [--text T] [--remove]
+```
+
+- Ask Kairos to "save this to my library" or "keep today's orders on my dashboard": it uses its artifact tools. A new version never overwrites an
+  old one; "restore" saves the old one again as the newest. In read-only (plan) mode it can read the library but not save to it.
+- Pages are shown in a sandboxed frame in the panel: their scripts run, but apart from Kairos's own page (no access to its data or storage).
+
 ## Helpers
 
 Helpers work on parts of a job at the same time. One switch (Settings > General > Helpers in the window):

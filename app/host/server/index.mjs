@@ -30,6 +30,7 @@ import { createOnlineHelpers, normalizeHelpers } from './helpers-online.mjs';
 import { createVoiceEngine, VOICE_DEFAULTS } from './voice-engine.mjs';
 import { createVoiceRoutes } from './voice-routes.mjs';
 import { createVault, runVaultTool } from './vault.mjs';
+import { ARTIFACT_TOOL_NAMES, createArtifactLibrary, runArtifactTool } from './artifact-library.mjs';
 import { createAgentTaskRunner } from './agent/task-run.mjs';
 import { migrateSetup } from './setup.mjs';
 import { skillEdit } from './skill-edits.mjs';
@@ -1231,6 +1232,8 @@ const projectApps = createProjectApps({ changed: () => hub.send('side', { what: 
 const terminals = createTerminals({ pty: loadPty([resolve(HERE, '..', '..', 'harness'), process.env.STRATA_HARNESS_DIR, join(process.env.STRATA_COMPONENTS_DIR ?? '', 'harness')]), changed: () => hub.send('side', { what: 'terminals' }) });
 const sideRoutes = createSideRoutes({ root: chatId => chatRoot(chatId), undo, activity, apps: projectApps, terminals, workspaceOf: path => workspaces.find(w => resolve(w.path).toLowerCase() === resolve(String(path)).toLowerCase()) ?? null,
   browser: (chatId, action, folder) => visualBrowser.person(chatId, action, { workspacePath: folder }) });
+// The artifact library (artifact-library.mjs): pages, documents and tables kept across chats with every version, and the dashboard.
+const artifactLibrary = createArtifactLibrary({ dir: join(store.DATA_DIR, 'artifacts'), changed: what => hub.send('artifacts', what) });
 // The voice (voice-*.mjs): offline speech to text and text to speech, set up on first use.
 let voiceSent = 0, voiceLater = null;
 const voiceChanged = () => { const send = () => { voiceSent = Date.now(); voiceLater = null; hub.send('voice', voiceSetup.status()); }; if (Date.now() - voiceSent > 500) send(); else voiceLater ??= setTimeout(send, 500); };
@@ -1404,6 +1407,9 @@ async function api(req, res, path, method, url) {
         ?? (latestVisualChatId && activeVisualTurns.get(latestVisualChatId))
         ?? { sessionId: body.sessionId || latestVisualChatId || 'default', workspacePath: WORKSPACE, mode: 'manual', history: [], vision: false };
       try {
+        if (ARTIFACT_TOOL_NAMES.includes(body.name)) {
+          return json(res, 200, { text: await vault.scrub(runArtifactTool(artifactLibrary, body.name, body.args ?? {}, { mode: ctx.mode, chatId: ctx.sessionId })), frame: null, includeImage: false });
+        }
         if (['secret_list', 'browser_fill_secret', 'secret_web_request'].includes(body.name)) {
           const text = await runVaultTool(vault, body.name, body.args ?? {}, { mode: ctx.mode, page: () => visualBrowser.getState(ctx.sessionId)?.url ?? null,
             fill: (ref, value) => executeVisualBrowserTool(visualBrowser, { sessionId: ctx.sessionId, name: 'browser_type', args: { ref, text: value }, workspacePath: ctx.workspacePath, mode: ctx.mode, history: ctx.history }) });
@@ -1798,6 +1804,22 @@ async function api(req, res, path, method, url) {
       if (name && method === 'DELETE') return json(res, 200, vault.remove(name));
       return error(res, 405, 'Method not allowed.');
     } catch (e) { return error(res, e.status ?? 500, e.message); }
+  }
+  // --- the artifact library and the dashboard -------------------------------
+  if (path === '/api/artifact-library' || path.startsWith('/api/artifact-library/')) {
+    if (!req.headers['x-strata-client']) return error(res, 403, 'Not allowed.');
+    try {
+      const sub = path.slice('/api/artifact-library'.length);
+      if (sub === '' && method === 'GET') return json(res, 200, { items: artifactLibrary.list({ query: url.searchParams.get('q') ?? '' }), dashboard: artifactLibrary.dashboard() });
+      if (sub === '' && method === 'POST') { const b = await readBody(req, 3 * 1024 * 1024); return json(res, 200, artifactLibrary.save({ id: b.id || null, title: b.title, kind: b.kind ?? null, content: b.content, note: b.note ?? '', by: 'person' })); }
+      if (sub === '/dashboard' && method === 'GET') return json(res, 200, artifactLibrary.dashboard());
+      if (sub === '/dashboard/card' && method === 'POST') { const b = await readBody(req); return json(res, 200, artifactLibrary.setCard({ ...b, by: 'person' })); }
+      const one = /^\/([a-z0-9-]+)(\/restore)?$/.exec(sub);
+      if (one && !one[2] && method === 'GET') return json(res, 200, artifactLibrary.read(one[1], url.searchParams.get('v')));
+      if (one && one[2] && method === 'POST') { const b = await readBody(req); return json(res, 200, artifactLibrary.restore(one[1], b.version)); }
+      if (one && !one[2] && method === 'PATCH') { const b = await readBody(req); return json(res, 200, artifactLibrary.rename(one[1], b.title)); }
+      if (one && !one[2] && method === 'DELETE') return json(res, 200, artifactLibrary.remove(one[1]));
+    } catch (e) { return error(res, e.status ?? 400, e.message); }
   }
   // --- helpers: Off, This computer, Online ---------------------------------
   if (path === '/api/helpers' || path.startsWith('/api/helpers/')) {

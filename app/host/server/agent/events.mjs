@@ -109,6 +109,10 @@ const GENERIC_VERBS = ['Using a tool', 'Used a tool', 'The tool failed'];
 const BROWSER_VERBS = {
   browser_search: ['Searching in the browser', 'Searched in the browser', "Couldn't search in the browser"],
   secret_list: ['Looking at the vault', 'Looked at the vault', "Couldn't read the vault"],
+  artifact_save: ['Saving to the library', 'Saved to the library', "Couldn't save to the library"],
+  artifact_list: ['Looking at the library', 'Looked at the library', "Couldn't read the library"],
+  artifact_read: ['Reading from the library', 'Read from the library', "Couldn't read from the library"],
+  dashboard_update: ['Updating the dashboard', 'Updated the dashboard', "Couldn't update the dashboard"],
   browser_fill_secret: ['Filling in a secret', 'Filled in a secret', "Couldn't fill in the secret"],
   secret_web_request: ['Calling a web API with a secret', 'Called a web API with a secret', "Couldn't call the web API"],
   browser_open: ['Opening a page in the browser', 'Opened a page in the browser', "Couldn't open the page"],

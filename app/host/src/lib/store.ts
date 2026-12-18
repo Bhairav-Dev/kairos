@@ -1158,6 +1158,9 @@ function applyEvent(e: StreamEvent) {
     case 'library':
       window.dispatchEvent(new Event('strata:library'));
       break;
+    case 'artifacts':
+      window.dispatchEvent(new Event('strata:artifacts'));
+      break;
     case 'helpers': {
       // Online helpers lost or found the internet (helpers-online.mjs): said once, the job goes on here.
       window.dispatchEvent(new Event('strata:helpers'));
