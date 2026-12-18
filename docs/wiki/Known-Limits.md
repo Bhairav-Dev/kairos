@@ -9,6 +9,9 @@ What is not verified, what is slow, and what is not built yet. Each guide repeat
 - **Online helpers against a real provider.** Tested only with a stand-in provider on the same computer (no key, no money).
   OpenRouter's reported cost follows its documentation and is not verified.
 - **Setting up a found model to the end.** Tested up to the question whether to fetch files; a full setup that fetches files was not run.
+- **Saved logins on real sites.** Tested on a local test sign-in page only; real shops' sign-in pages may differ.
+- **Windows' own full screen in the window.** The Browser tab's full screen fills Kairos's window; that it also takes the whole
+  screen in the installed app is not verified.
 - **The last two fixes in the installed app.** Media tools with two chats at once, and stills without a frame rate, pass their tests
   but were not tried again in the app.
 
@@ -16,7 +19,14 @@ What is not verified, what is slow, and what is not built yet. Each guide repeat
 
 - **The first answer of a new chat, or after the model reloads**, while the model reads Kairos's instructions: 50 to 80 seconds on
   the test laptop (6 GB GTX 1660 Ti). Later answers took 2 to 4 seconds.
-- **One chat at a time.** The local model answers one chat at a time; a message that waits behind another chat says so.
+- **Chats take turns at the model.** The local model answers one chat at a time, at full speed; a second chat waits about one
+  answer (measured: one chat 6.8 s; two 7.1 and 11.2 s; three 6, 10 and 14.2 s). A message that waits says so. Cap how many
+  chats work at once with **Conversations at once** in [Settings](Settings).
+
+## Will not be built
+
+- **Getting past Google's or Cloudflare's checks in Kairos's browser.** They refuse browsers that a program controls, on purpose.
+  Sign in yourself in a normal window instead: see [Stay signed in](Stay-Signed-In).
 
 ## Not built yet
 
@@ -28,7 +38,8 @@ What is not verified, what is slow, and what is not built yet. Each guide repeat
 - **Model library:** running test jobs to compare models; models with terms to accept; renaming or moving a model in use; non-GGUF files.
 - **Artifacts:** the preview feeding the library; editing in the panel; a dashboard that refreshes on a schedule by itself.
 - **Pictures and video:** joining clips, text or a logo on a picture, batch edits, shipping ffmpeg.
-- **Side panel:** dragging files in; more than one browser tab.
+- **Side panel:** dragging files in; more than one browser tab; keeping sign-ins made in a second browser that runs at the same time
+  (it works on a copy of the profile).
 - **Memory for years:** planned; today's memory is modest (see [The agent's tools](Agent-Tools)).
 - **Image generation:** no model with a licence that allows commercial use has been chosen yet.
 

@@ -19,6 +19,7 @@ Read the [Safety and privacy](Safety-and-Privacy) page before using **Auto**.
 |---|---|
 | **New chats** | What a new chat starts with: its mode, its thinking and how long one answer may be. A chat you are in keeps its own choice. |
 | **Helpers** | Off · This computer · Online, with the online model and the dollar limits per job and per day. See [Use online helpers](Use-Online-Helpers). |
+| **Conversations at once** | How many chats may work at the same time (No limit, or 1, 2, 3, 4, 6, 8). Chats share the one local model and take turns at it, so each extra chat waits about one answer; over the limit a chat waits in line and says why. No limit unless you set one. Also `kairos limit N` or `kairos limit none`. |
 | **Helper time limit** | Stops a helper that works longer than this. Off lets helpers run as long as they need. |
 | **Tools** (its own panel) | Switch groups of the agent's tools on and off: run commands, read and change files, find files, long-running jobs, open web pages, search the web, helpers, goals, questions for you, to-do list, skills, show results, and the browser. See [The agent's tools](Agent-Tools). |
 | **Models** (its own panel) | Online connections and their keys (for example OpenRouter), used by online helpers. |

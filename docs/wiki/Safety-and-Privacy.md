@@ -34,6 +34,10 @@ last moment, only on the sites you allowed, and cleans it out of everything that
 it does not stop a web page from tricking the agent into misusing a key on an allowed site. Use narrow keys.
 Details: [Use the secrets vault](Use-the-Secrets-Vault).
 
+Saved logins are vault secrets too: Kairos fills a sign-in form only on the login's own site, over https, and the agent never sees
+the password. Kairos's browser keeps its sign-ins in a profile in Kairos's data, so anyone who can use your Windows account can use
+them. See [Stay signed in](Stay-Signed-In).
+
 ## What leaves the computer
 
 | Feature | What leaves | When |

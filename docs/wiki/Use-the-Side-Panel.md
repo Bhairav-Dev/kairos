@@ -5,14 +5,14 @@ It follows the chat that is open.
 
 | Tab | What it is for |
 |---|---|
-| **Browser** | A browser you can use, and watch the agent use. It is the agent's own browser, so a sign-in you make there is the agent's too. It fits the panel, or can take a desktop size. |
+| **Browser** | A browser you can use, and watch the agent use. It is the agent's own browser, so a sign-in you make there is the agent's too, and it is kept across restarts ([Stay signed in](Stay-Signed-In)). It fits the panel, or can take a desktop size. **Full screen** fills the window (Esc leaves it); the **globe** button opens the page in a normal browser window, for Google and "verify you are human" checks. |
 | **Terminal** | Real terminals in the chat's folder. |
 | **Files** | The chat's folder. Pictures and videos have [edit buttons](Edit-Pictures-and-Video) under them. |
 | **Changes** | What the chat changed, turn by turn, and [Take back](Take-Back-a-Change). |
 | **Activity** | What the agent did, asked and was refused, and a replay of each run. |
 | **Tasks** | The [to-do list](Run-a-To-Do-List), downloads and terminals that are running. |
 | **Artifacts** | The [library and the dashboard](Keep-Artifacts-and-a-Dashboard). |
-| **Vault** | The [secrets](Use-the-Secrets-Vault) the agent may use by name. |
+| **Vault** | The [secrets](Use-the-Secrets-Vault) the agent may use by name, and [saved logins](Stay-Signed-In). |
 
 ## Run your project's apps
 

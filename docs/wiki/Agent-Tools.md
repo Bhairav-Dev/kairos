@@ -30,7 +30,7 @@ Served by Kairos's own tool server, which also drives the browser in the [side p
 | Group | Tools | Guide |
 |---|---|---|
 | Browser | `browser_open`, `browser_navigate`, `browser_click`, `browser_type`, `browser_fill_form`, `browser_press_key`, `browser_scroll`, `browser_snapshot`, `browser_take_screenshot`, `browser_wait_for`, `browser_tabs`, `browser_handover` (hands the page to you) and more | [Use the side panel](Use-the-Side-Panel) |
-| Vault | `secret_list`, `browser_fill_secret`, `secret_web_request` | [Use the secrets vault](Use-the-Secrets-Vault) |
+| Vault | `browser_sign_in`, `secret_list`, `browser_fill_secret`, `secret_web_request` | [Use the secrets vault](Use-the-Secrets-Vault) |
 | Artifacts | `artifact_save`, `artifact_list`, `artifact_read`, `dashboard_update` | [Keep artifacts and a dashboard](Keep-Artifacts-and-a-Dashboard) |
 | Pictures and video | `media_info`, `image_edit`, `video_edit`, `video_frames`, `audio_extract` | [Edit pictures and video](Edit-Pictures-and-Video) |
 
