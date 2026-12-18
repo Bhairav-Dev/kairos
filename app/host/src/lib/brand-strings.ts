@@ -14,7 +14,6 @@ export const BRAND_STRINGS: ReadonlySet<string> = new Set([
   "Already have a supported model on this computer, such as a compatible fine-tune or quantization? Choose the folder that holds its files, or one of its .strata or .gguf files. Strata checks them, prepares the model and loads it. Nothing is copied or downloaded, and your files are never changed.",
   "Already have a supported model on this computer? Choose the folder that holds its files, or one of its .gguf files. Strata checks them, prepares the model and loads it. Nothing is copied or downloaded.",
   "Already have a supported model on this computer? Choose the folder that holds its files. Strata checks them, prepares the model and loads it. Nothing is copied or downloaded.",
-  "Always use the main strata engine for Compact/Balanced/Ultra (sets STRATA_QWEN4_ON_MAIN=1). Off: Strata chooses it by itself when the model does not fit the graphics card (NVIDIA and Intel).",
   "Auto-run Strata at startup",
   "Captured Strata Monitor readings",
   "Changes are saved in Strata. The original skill file stays intact.",

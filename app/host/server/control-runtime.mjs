@@ -103,6 +103,8 @@ export function controlEnvironment(control, { env = process.env, components = co
     // The app's own settings file, beside its components: Control and the installer never read or write the file an older
     // command-line Strata keeps in %APPDATA% / ~/.config (its list of Strata folders), so an old install is never adopted.
     ...(components ? { STRATA_SETTINGS_FILE: env.STRATA_SETTINGS_FILE || join(dirname(components), 'app-settings.json') } : {}),
+    // Downloads, their records, tunings and the list of running engines: Kairos's own, not the folder of a Strata installed beside it.
+    ...(components ? { STRATA_STATE_DIR: env.STRATA_STATE_DIR || join(dirname(components), 'state') } : {}),
     ...(control?.dir ? { STRATA_CONTROL_DIR: control.dir } : {}),
   };
   // Only the explicit update step (`strata update`) may acquire; every other Control process keeps the switch on. (The packaged host itself always runs with
@@ -191,6 +193,8 @@ export function runCli(control, args, { env = process.env, timeoutMs = 60_000, s
   });
 }
 
+/** The most time the one-time move of a model to the main engine may take (the conversion of the biggest tier on a slow disk): its own limit, never the 300 s an engine start waits. */
+export const MOVE_TIMEOUT_MS = 60 * 60_000;
 /** Control's exit 7 means two things: an engine is serving, or another update holds the update lock (strata_control/updater.py update_lock). The lock is told by its text. */
 export const UPDATE_LOCK_HELD = /another update is already running/i;
 const failure = (result, fallback) => {
@@ -397,6 +401,12 @@ export function createControl({ control = findControl(), env = process.env, run 
       if (result.json?.ok) return result.json.item;
       throw failure(result, 'The download could not be started.');
     },
+    /** Queue files that name their own address on Hugging Face (the model library): `file` holds { title, files: [{name, to, bytes, sha256, url}] }. */
+    async downloadsFetch(file, { ownerPid = process.pid } = {}) {
+      const result = await call(['downloads', 'fetch', file, ...(ownerPid ? ['--owner-pid', String(ownerPid)] : []), '--output', 'json'], { timeoutMs: 60_000, acquire: true });
+      if (result.json?.ok) return result.json.item;
+      throw failure(result, 'The download could not be started.');
+    },
     async downloadsAction(action, id, { discard = false, ownerPid = process.pid } = {}) {
       if (!['pause', 'resume', 'cancel'].includes(action) || !/^[\w.-]+$/.test(String(id))) throw new Error('This download action is not known.');
       const args = ['downloads', action, id, ...(action === 'cancel' && discard ? ['--discard'] : []), ...(action === 'resume' && ownerPid ? ['--owner-pid', String(ownerPid)] : []), '--output', 'json'];
@@ -495,6 +505,17 @@ export function createControl({ control = findControl(), env = process.env, run 
       const result = await call(['models', 'update', '--config', configPath, '--output', 'jsonl'], { timeoutMs: 3 * 3600_000, acquire: true, onLine: onEvent ?? (() => {}), signal });
       if (result.json?.ok) return result.json;
       throw Object.assign(new ControlError(result.json?.error?.message ?? (result.stderr.split(/\r?\n/).filter(Boolean).pop() || 'The model could not be updated.'), { exitCode: result.code, output: result.json }), { code: 'update_failed' });
+    },
+    /**
+     * The one-time move of an installed Qwen4-35B-A3B .strata model from strata-q4-lite to the main engine (`strata models move-to-main`, owner 2026-12-14: one engine): the model is prepared once from the files that are on this PC
+     * (nothing is downloaded: Control forbids it for the whole move), then its run config is written whole. The call has its OWN time limit (MOVE_TIMEOUT_MS), not the engine start's 300 s. `onEvent` gets {event: 'line', text}
+     * and {event: 'progress', step, done, total}. Resolves { moved, needed, failed, reason, note, minutes, seconds }: a move that did not happen (short disk, a conversion that failed) is moved false with the reason in `note`,
+     * not an error, and the run config is as it was. An abort (the person's Stop) rejects; the half-way work is redone by the next call.
+     */
+    async moveToMain({ configPath, onEvent = null, signal = null } = {}) {
+      const result = await call(['models', 'move-to-main', '--config', configPath, '--output', 'jsonl'], { timeoutMs: MOVE_TIMEOUT_MS, onLine: onEvent ?? (() => {}), signal });
+      if (result.json?.ok) return result.json;
+      throw Object.assign(new ControlError(result.json?.error?.message ?? (result.stderr.split(/\r?\n/).filter(Boolean).pop() || 'The model could not be prepared for the faster engine.'), { exitCode: result.code, output: result.json }), { code: 'move_failed' });
     },
     /** Fetch and pack the drafter when the choice would use it and it is not here (`strata drafting fetch --if-needed`); `onEvent` gets {step, done, total}. */
     async draftingFetch({ configPath, mode = null, noSplit = false, unloading = false, throttle = false, onEvent = null, signal = null } = {}) {

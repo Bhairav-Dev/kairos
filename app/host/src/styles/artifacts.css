@@ -1,0 +1,35 @@
+/* The side panel's Artifacts tab: the dashboard's cards, the library, and one artifact with its versions. */
+.side-artifacts { display: flex; flex-direction: column; min-height: 0; height: 100%; overflow: auto; }
+.side-artifacts .spacer { flex: 1; }
+.side-list { list-style: none; margin: 0; padding: 0; }
+.side-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 12px; border: 0; border-bottom: 1px solid var(--st-line-soft); background: none; color: var(--st-ink); font: inherit; font-size: var(--st-fs-sm); text-align: left; cursor: pointer; }
+.side-row:hover { background: var(--st-surface-2); }
+.side-row svg { color: var(--st-ink-muted); flex: none; }
+.side-row__main { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.side-row__main > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-dim { color: var(--st-ink-muted); font-size: var(--st-fs-xs); }
+.side-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--st-fs-sm); }
+.art-search { max-width: 160px; padding: 3px 8px; }
+.art-version { max-width: 210px; padding: 3px 6px; border: 1px solid var(--st-line); border-radius: var(--st-r-md); background: var(--st-surface-2); color: var(--st-ink); font: inherit; font-size: var(--st-fs-xs); }
+
+.art-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; padding: 8px 12px 12px; }
+.art-card { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 10px 12px; border: 1px solid var(--st-line); border-radius: var(--st-r-lg); background: var(--st-surface-2); }
+.art-card:has(.art-table), .art-card:has(.art-card__text) { grid-column: 1 / -1; }
+.art-card header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: var(--st-fs-sm); }
+.art-card header strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.art-card__value { display: flex; flex-direction: column; font-size: 26px; font-weight: 700; line-height: 1.1; color: var(--st-ink); font-variant-numeric: tabular-nums; }
+.art-card__value small { font-size: var(--st-fs-xs); font-weight: 400; color: var(--st-ink-muted); margin-top: 2px; }
+.art-card__text { font-size: var(--st-fs-sm); }
+.art-table { overflow: auto; max-height: 340px; }
+.art-table table { width: 100%; border-collapse: collapse; font-size: var(--st-fs-xs); font-variant-numeric: tabular-nums; }
+.art-table th, .art-table td { padding: 4px 8px; border-bottom: 1px solid var(--st-line-soft); text-align: left; white-space: nowrap; }
+.art-table th { position: sticky; top: 0; background: var(--st-surface-2); color: var(--st-ink-soft); font-weight: 600; }
+
+.art-view { flex: 1; min-height: 240px; display: flex; flex-direction: column; overflow: auto; border-top: 1px solid var(--st-line-soft); border-bottom: 1px solid var(--st-line-soft); }
+.art-frame { flex: 1; width: 100%; min-height: 360px; border: 0; background: #fff; }
+.art-doc { padding: 12px 16px; font-size: var(--st-fs-sm); }
+.art-pre { margin: 0; padding: 12px; font-family: var(--st-font-mono, ui-monospace, monospace); font-size: var(--st-fs-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.side-artifacts .side-bar, .side-artifacts .side-bar--flat { padding: 8px 12px; gap: 8px; }
+.side-artifacts .side-link { font-size: var(--st-fs-xs); font-weight: 400; }
+.art-back svg { transform: rotate(90deg); }

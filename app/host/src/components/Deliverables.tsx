@@ -1,3 +1,4 @@
+import { say } from '../lib/say';
 import { useEffect, useId, useRef, useState } from 'react';
 import { currentLanguage, tr } from '../lib/i18n';
 import { deliveryFolder, dirOf, fileAction, fileSize, fileTypeLabel, previewOf, rawUrlOf, rootOf, type ActivityGroup, type Deliverable } from '../lib/deliverables';
@@ -98,6 +99,20 @@ export function FilesSummary({ files, answer, sessionId, onPreview }: { files: D
  * The saved skills an answer used, as one quiet line under the answer in the same style as the activity line ("Ran 2 commands, read a file"):
  * "Used 2 skills: Weekly report, Brand voice"; opened, each skill with its one-line description.
  */
+/** "Remembered from earlier chats" under an answer: the chats Kairos's memory added to the message, each one opens. */
+export function MemoryUsed({ recalled, open: openChat }: { recalled: { chat: string; at: string | null; title: string | null }[]; open: (chat: string) => void }) {
+  const [open, setOpen] = useState(false);
+  if (!recalled.length) return null;
+  const chats = [...new Map(recalled.map(r => [r.chat, r])).values()];
+  return <div className="act" data-open={open || undefined}>
+    <button type="button" className="act__line" aria-expanded={open} onClick={() => setOpen(v => !v)}>
+      <Icon name="memory" size={15}/><span>{chats.length === 1 ? say('Remembered from 1 earlier chat') : say('Remembered from {0} earlier chats', [chats.length])}</span>
+      <Icon name="chevron" size={14} className="act__chev"/>
+    </button>
+    {open ? <ul className="act__files">{chats.map(r => <li key={r.chat}><button type="button" className="act__skill" onClick={() => openChat(r.chat)}><Icon name="memory" size={14}/>{r.title || say('Untitled chat')}<span className="small muted">{(r.at ?? '').slice(0, 10)}</span></button></li>)}</ul> : null}
+  </div>;
+}
+
 export function SkillsUsed({ skills }: { skills: { name: string; description: string }[] }) {
   const [open, setOpen] = useState(false);
   if (!skills.length) return null;

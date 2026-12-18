@@ -5,7 +5,7 @@ Nothing is downloaded (its web access is closed) and the model is not started: n
 own view of the model beside its files (for UD-Q6_K_XL about 32.5 GB) and one settings file. Kairos's other models are not
 changed.
 
-  powershell -File scripts\prepare-model.ps1 [-Model UD-Q6_K_XL] [-Context 131072] [-AppDir <folder of Kairos.exe>]
+  powershell -File scripts\prepare-model.ps1 [-Model UD-Q6_K_XL] [-Context 131072] [-Draft on|off] [-AppDir <folder of Kairos.exe>]
 
 Run it from a normal terminal: a packaged app that starts it can have its writes to %LOCALAPPDATA% redirected to a private
 copy that Kairos would never see. scripts\fetch-model.py gets the files.
@@ -14,6 +14,8 @@ copy that Kairos would never see. scripts\fetch-model.py gets the files.
 param(
   [string]$Model = 'UD-Q6_K_XL',
   [int]$Context = 131072,
+  # The draft layer guesses words ahead and makes answers faster. The GSQ-RCO files hold their own; for an Unsloth build it has to be downloaded first.
+  [ValidateSet('on', 'off')][string]$Draft = $(if ($Model -like 'GSQ-RCO-*') { 'on' } else { 'off' }),
   [string]$AppDir = "$env:USERPROFILE\Documents\Kairos-App",
   [string]$Kairos = "$env:LOCALAPPDATA\Kairos",
   [string]$KairosData = "$env:USERPROFILE\Documents\KairosData"
@@ -41,7 +43,7 @@ $started = Get-Date
 Push-Location $control
 try {
   & $python -B setup.py --setup --family qwen4-35b-a3b --model $Model --data-dir $KairosData --context $Context --kv int8 --vision yes `
-    --vram-reserve-mib 1024 --effort high --mtp off --yes --no-start --no-browser
+    --vram-reserve-mib 1024 --effort high --mtp $Draft --yes --no-start --no-browser
   $code = $LASTEXITCODE
 } finally { Pop-Location }
 if ($code) { Write-Host "Not prepared (exit $code)."; exit $code }

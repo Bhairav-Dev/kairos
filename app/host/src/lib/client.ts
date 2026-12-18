@@ -18,7 +18,8 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
   const res = await fetch(`${BASE}${path}`, {
     method,
     signal,
-    headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+    // Says the request comes from Kairos's own page: routes that act on the computer (the side panel's terminal) ask for it.
+    headers: body === undefined ? { 'x-strata-client': 'ui' } : { 'content-type': 'application/json', 'x-strata-client': 'ui' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const text = await res.text();
@@ -48,7 +49,7 @@ export interface StreamEvent {
 export function onEvent(handler: (e: StreamEvent) => void, onStatus?: (s: 'live' | 'offline') => void) {
   let source: EventSource;
   let seenAt = Date.now();
-  const names = ['engine', 'monitor', 'models', 'native', 'image-models', 'runtime', 'providers', 'serving', 'download', 'log', 'setup', 'skills', 'task', 'goal', 'timeskip', 'plan', 'queue', 'chats', 'chat-wake', 'browser-view'];
+  const names = ['engine', 'monitor', 'models', 'native', 'image-models', 'runtime', 'providers', 'serving', 'download', 'log', 'setup', 'skills', 'task', 'todo', 'library', 'side', 'goal', 'timeskip', 'plan', 'queue', 'chats', 'chat-wake', 'browser-view'];
   const connect = () => {
     source?.close();
     seenAt = Date.now();

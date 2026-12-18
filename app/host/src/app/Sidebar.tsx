@@ -23,6 +23,7 @@ import { workspaceIdForSession } from '../lib/session-workspace';
 import { Brand } from '../components/Brand';
 import { SidebarUpdateCard } from '../components/SidebarUpdateCard';
 import { DownloadsDock } from '../components/DownloadsPanel';
+import { MemorySearchResults } from '../components/MemorySearchResults';
 import { addWorkspace, deleteDamagedChat, deleteSession, go, isUnread, liveChatIds, moveSession, pickWorkspace, renameSession, removeWorkspace, renameWorkspace, selectSession, setActiveWorkspace, setNavOpen, togglePin, toggleRail, setTheme, useStore } from '../lib/store';
 export function Sidebar({ containerRef }: {
     containerRef: RefObject<HTMLElement | null>;
@@ -135,6 +136,7 @@ export function Sidebar({ containerRef }: {
                         closeSearch();
                     }
                 }}/><IconBtn name="x" title={tr("Close chat search")} onClick={closeSearch}/></div> : <><span className="navgroup__label">{tr(workspaces.length <= 1 ? 'Chats' : 'Workspaces')}</span><div className="ws__tools"><button ref={searchTrigger} type="button" className="st-btn st-btn--icon" aria-label={tr("Search chats")} title={tr("Search chats")} onClick={() => setSearchOpen(true)}><Icon name="search" size={18}/></button><IconBtn name="folder-plus" title={tr("Add a workspace folder")} onClick={() => { void pickWorkspace().then(path => path ? addWorkspace(path) : undefined); }}/></div></>)}</div>
+          {searchOpen && query.trim().length >= 3 ? <div className="nav-memory"><MemorySearchResults query={query} onOpen={id => { selectSession(id); go('chat', id); closeSearch(); }}/></div> : null}
           {workspaces.length <= 1 && workspaces[0]?.id === 'root' ? (() => {
                 const w = workspaces[0];
                 const rows = matching;
@@ -219,7 +221,7 @@ export function Sidebar({ containerRef }: {
                 if (removeWorkspaceId)
                     void removeWorkspace(removeWorkspaceId).then(() => setRemoveWorkspaceId(null));
             }}>{tr("Remove from sidebar")}</Btn></>}><p>{tr("Files stay on your computer. Add this folder again to reopen its chats.")}</p></Dialog>
-    <Dialog open={recentOpen} title={tr("All chats")} onClose={() => setRecentOpen(false)}><div className="stack"><input type="search" className="st-input" placeholder={tr("Search chats…")} aria-label={tr("Search all chats")} value={query} onChange={e => setQuery(e.target.value)}/>{tr(allMatching.map(s => <button className="recent-chat" key={s.id} onClick={() => { selectSession(s.id); go('chat', s.id); setRecentOpen(false); }}><span>{sessionTitle(s)}</span><span className="xs muted">{tr(relTime(s.updatedAt))}{s.archived ? ` · ${tr("Archived")}` : ''}</span></button>))}{tr(!allMatching.length ? <p className="small muted">{tr("No matching chats. Try another search.")}</p> : null)}</div></Dialog>
+    <Dialog open={recentOpen} title={tr("All chats")} onClose={() => setRecentOpen(false)}><div className="stack"><input type="search" className="st-input" placeholder={tr("Search chats…")} aria-label={tr("Search all chats")} value={query} onChange={e => setQuery(e.target.value)}/>{tr(allMatching.map(s => <button className="recent-chat" key={s.id} onClick={() => { selectSession(s.id); go('chat', s.id); setRecentOpen(false); }}><span>{sessionTitle(s)}</span><span className="xs muted">{tr(relTime(s.updatedAt))}{s.archived ? ` · ${tr("Archived")}` : ''}</span></button>))}{tr(!allMatching.length ? <p className="small muted">{tr("No matching chats. Try another search.")}</p> : null)}<MemorySearchResults query={query} onOpen={id => { selectSession(id); go('chat', id); setRecentOpen(false); }}/></div></Dialog>
   </>;
 }
 function RecentChatLink({ session, active, slot, unread }: {

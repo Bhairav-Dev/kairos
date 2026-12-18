@@ -3,9 +3,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { spawnSync } from 'node:child_process';
-import { resolve } from 'node:path';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { ENGINE_COMMANDS, createSession, parseArgs } from '../cli/kairos.mjs';
-import { applyFrame, createApi, historyOf, newChat, openChat } from '../cli/api.mjs';
+import { applyFrame, createApi, historyOf, loadedModelAddress, newChat, openChat } from '../cli/api.mjs';
 import { clean, markdownWriter, palette, toolLine } from '../cli/render.mjs';
 
 const plain = palette(false);
@@ -42,7 +44,7 @@ test('a turn streams the answer, asks before a change, and saves the chat for th
   await h.close();
   assert.equal(reply.content, 'I wrote **a.txt**.\nDone');
   assert.deepEqual(h.calls.find(c => c.path === '/api/chat/approval').body, { sessionId: session.chat.id, toolId: 't1', decision: 'approve' });
-  assert.match(s.text, /Kairos wants to Write a file a\.txt/);
+  assert.match(s.text, /Kairos wants to: Write a file a\.txt/);
   assert.match(s.text, /✓ Write a file a\.txt/);
   assert.match(s.text, /I wrote a\.txt\.\nDone\n/);
   const saves = h.calls.filter(c => c.method === 'PUT');
@@ -123,7 +125,24 @@ test('options', () => {
   assert.ok(!ENGINE_COMMANDS.includes('code') && !ENGINE_COMMANDS.includes('update') && !ENGINE_COMMANDS.includes('install'));
 });
 
+test('status, monitor and logs look at the model the app loaded', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'kairos-cli-'));
+  try {
+    mkdirSync(join(home, 'data', 'native-instances'), { recursive: true });
+    writeFileSync(join(home, 'data', 'native-instances', 'abc-1.json'), JSON.stringify({ api_key: 'k1' }));
+    const app = (...instances) => ({ get: async () => ({ instances }) });
+    const env = { STRATA_HOME: home };
+    assert.deepEqual(await loadedModelAddress(app({ id: 'x', status: 'loading', port: 1 }, { id: 'abc-1', status: 'ready', port: 18501 }), env), { STRATA_URL: 'http://127.0.0.1:18501', STRATA_API_KEY: 'k1' });
+    assert.deepEqual(await loadedModelAddress(app({ id: 'gone', status: 'ready', port: 18500 }), env), { STRATA_URL: 'http://127.0.0.1:18500' });
+    assert.equal(await loadedModelAddress(app(), env), null, 'nothing loaded: the tools keep their own address');
+    assert.equal(await loadedModelAddress(app({ id: '../../x', status: 'ready', port: 18500 }), env), null);
+    assert.equal(await loadedModelAddress({ get: async () => { throw new Error('offline'); } }, env), null);
+    assert.equal(await loadedModelAddress(app({ id: 'abc-1', status: 'ready', port: 18500 }), { ...env, STRATA_URL: 'http://127.0.0.1:9' }), null, 'a server that was named is kept');
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
 test('the engine tools say Kairos, not in JSON, paths or the names of Strata\'s parts', { skip: spawnSync('python', ['--version']).status !== 0 }, () => {
   const run = text => spawnSync('python', ['-c', 'import sys; sys.path.insert(0, sys.argv[1]); import engine_tools as e; sys.stdout.write(e.rebrand(sys.argv[2])); sys.stdout.write("|" + str(e.machine_output(["models", "--output", "json"])))', resolve(import.meta.dirname, '../cli'), text], { encoding: 'utf8' }).stdout;
   assert.equal(run('Strata: run `strata models list`; the Strata engine; C:\\x\\Strata\\y; strata-q.json; strata.exe'), 'Kairos: run `kairos models list`; the Strata engine; C:\\x\\Strata\\y; strata-q.json; strata.exe|True');
+  assert.equal(run('strata: cannot reach it').split('|')[0], 'kairos: cannot reach it');
 });

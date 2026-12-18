@@ -70,8 +70,12 @@ export function subagentArgs(routes, args) {
   return { ok: true, args: { ...args, provider, model } };
 }
 
+/** What the assistant reads when online helpers are on. */
+export const onlineWords = helper => ` Online helpers are on: a helper started without a model runs on ${helper.name}, an online model, so it can work at the same time as you. Give it self-contained parts of the job with everything it needs in the request; it cannot see this conversation. Whatever it reads with its tools is sent to the online provider, so do not give it private files to read unless the person asked for that. It costs money and Kairos keeps a limit: if a helper says online helpers are off or the limit is reached, do that part yourself.`;
+
 export function apply(ctx, config = {}) {
   const routes = Array.isArray(config.routes) ? config.routes : [];
+  const helper = config.helperDefault && typeof config.helperDefault === 'object' ? config.helperDefault : null;
   ctx.systemPrompt.variable('model_name', context => modelNameOf(routes, currentRoute(context?.agent)));
 
   const wrapSubagent = def => {
@@ -82,8 +86,11 @@ export function apply(ctx, config = {}) {
     const props = def.parameters?.properties;
     if (props?.model) props.model = { ...props.model, description: MODEL_WORDS };
     if (props?.provider) props.provider = { ...props.provider, description: PROVIDER_WORDS };
+    if (helper) def.description = `${def.description}${onlineWords(helper)}`;
     def.execute = function execute(args, exec) {
-      const request = args && typeof args === 'object' ? args : {};
+      let request = args && typeof args === 'object' ? args : {};
+      // Online helpers are on: a helper with no model named runs on the online one.
+      if (helper && !request.model && !request.provider) request = { ...request, provider: helper.provider, model: helper.model };
       const problem = modelProblem(routes, request);
       if (problem) throw new Error(problem);
       const settled = subagentArgs(routes, request);

@@ -23,7 +23,7 @@ globalThis.localStorage ??= { getItem: () => null, setItem: () => {} };
 globalThis.navigator ??= { language: 'en' };
 
 test('AGENT_PROMPT discourages single-tool filler narration and promotes todo_write stages within length cap', () => {
-  assert.ok(AGENT_PROMPT.length < 1600, `AGENT_PROMPT must stay <1600 chars, got ${AGENT_PROMPT.length}`);
+  assert.ok(AGENT_PROMPT.length < 1800, `AGENT_PROMPT must stay <1800 chars, got ${AGENT_PROMPT.length}`);   // 1600 until 2026-12-18; +1 sentence: the agent remembers earlier chats (docs/MEMORY.md)
   assert.match(AGENT_PROMPT, /Do not narrate each single tool call/);
   assert.match(AGENT_PROMPT, /todo_write/);
 });

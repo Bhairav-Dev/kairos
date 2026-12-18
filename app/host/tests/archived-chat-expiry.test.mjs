@@ -54,7 +54,7 @@ test('stamping gives a legacy archived chat archivedAt = now and leaves every ot
   assert.equal(stampLegacyArchivedSessions(dated, nowIso).sessions, dated, 'nothing to stamp: the same list comes back');
 });
 
-test('a legacy chat survives the first load and the next hourly pass, is stamped, and expires seven days after the stamp', () => {
+test('Kairos keeps archived chats: a legacy chat is stamped, and no pass ever deletes it (its memory is built from them)', () => {
   const state0 = getState();
   const chat = newSession();
   const id = chat.id;
@@ -72,14 +72,13 @@ test('a legacy chat survives the first load and the next hourly pass, is stamped
 
   assert.equal(pruneExpiredArchivedSessions(NOW + 60 * 60 * 1000), 0, 'the next hourly pass keeps it');
   assert.ok(mine());
-  assert.equal(pruneExpiredArchivedSessions(NOW + 7 * DAY - 1000), 0, 'just before seven days it is still kept');
-  assert.ok(mine());
-  assert.equal(pruneExpiredArchivedSessions(NOW + 7 * DAY), 1, 'seven days after the stamp it expires');
-  assert.equal(mine(), undefined, 'and is deleted');
+  assert.equal(pruneExpiredArchivedSessions(NOW + 7 * DAY), 0, 'seven days later it is kept (Strata deleted it here)');
+  assert.equal(pruneExpiredArchivedSessions(NOW + 400 * DAY), 0, 'and a year later');
+  assert.ok(mine(), 'the archived chat is still there');
   assert.ok(state0.sessions.length >= 0);
 });
 
-test('a chat archived with archivedAt keeps the seven-day rule, and a pass that stamps deletes nothing', () => {
+test('archived chats with a date are kept too; the seven-day rule still works when asked for explicitly', () => {
   const dated = newSession(), legacy = newSession();
   toggleArchive(dated.id, new Date(NOW - 8 * DAY).toISOString());            // archived 8 days ago, with its date
   toggleArchive(legacy.id, '2026-10-02T00:00:00.000Z');
@@ -87,10 +86,12 @@ test('a chat archived with archivedAt keeps the seven-day rule, and a pass that 
   assert.equal(pruneExpiredArchivedSessions(NOW), 0, 'this pass stamps the legacy chat, so it deletes nothing, not even the dated one');
   assert.ok(getState().sessions.find(s => s.id === dated.id));
   assert.ok(getState().sessions.find(s => s.id === legacy.id)?.archivedAt);
-  assert.equal(pruneExpiredArchivedSessions(NOW + 1000), 1, 'the next pass deletes the chat archived with a date 8 days ago');
-  assert.equal(getState().sessions.find(s => s.id === dated.id), undefined);
-  assert.ok(getState().sessions.find(s => s.id === legacy.id), 'the legacy chat has a week from its stamp');
-  assert.equal(ARCHIVED_CHAT_RETENTION_MS, 7 * DAY);
+  assert.equal(pruneExpiredArchivedSessions(NOW + 1000), 0, 'the chat archived 8 days ago is kept');
+  assert.ok(getState().sessions.find(s => s.id === dated.id));
+  assert.ok(getState().sessions.find(s => s.id === legacy.id));
+  assert.equal(ARCHIVED_CHAT_RETENTION_MS, null);
+  const { expired } = splitExpiredArchivedSessions(getState().sessions, NOW + 1000, new Set(), 7 * DAY);
+  assert.ok(expired.some(s => s.id === dated.id), "Strata's rule, given explicitly, still finds it");
 });
 
 test('the load and the hourly pass both go through the one function that stamps first', () => {
