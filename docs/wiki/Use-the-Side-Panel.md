@@ -12,6 +12,7 @@ It follows the chat that is open.
 | **Activity** | What the agent did, asked and was refused, and a replay of each run. |
 | **Tasks** | The [to-do list](Run-a-To-Do-List), downloads and terminals that are running. |
 | **Artifacts** | The [library and the dashboard](Keep-Artifacts-and-a-Dashboard). |
+| **Memory** | [What Kairos knows](What-Kairos-Knows) about you and your work: correct it, forget it, undo it. |
 | **Vault** | The [secrets](Use-the-Secrets-Vault) the agent may use by name, and [saved logins](Stay-Signed-In). |
 
 ## Run your project's apps

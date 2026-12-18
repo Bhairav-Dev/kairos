@@ -1,8 +1,8 @@
 /** The side panel's state: open or not, which tab, how wide. Kept in this window only. */
 import { useEffect, useState } from 'react';
 
-export type SideTab = 'browser' | 'terminal' | 'files' | 'changes' | 'activity' | 'tasks' | 'artifacts' | 'vault';
-export const SIDE_TABS: SideTab[] = ['browser', 'terminal', 'files', 'changes', 'activity', 'tasks', 'artifacts', 'vault'];
+export type SideTab = 'browser' | 'terminal' | 'files' | 'changes' | 'activity' | 'tasks' | 'artifacts' | 'memory' | 'vault';
+export const SIDE_TABS: SideTab[] = ['browser', 'terminal', 'files', 'changes', 'activity', 'tasks', 'artifacts', 'memory', 'vault'];
 const KEY = 'kairos.side.v1';
 interface Side { open: boolean; tab: SideTab; width: number }
 const read = (): Side => { try { const s = JSON.parse(localStorage.getItem(KEY) ?? ''); return { open: s.open === true, tab: SIDE_TABS.includes(s.tab) ? s.tab : 'browser', width: Number.isFinite(s.width) ? s.width : 520 }; } catch { return { open: false, tab: 'browser', width: 520 }; } };

@@ -130,6 +130,17 @@ kairos memory recall on|off      add matching earlier chats to each message
 kairos memory index              read every chat again now
 ```
 
+What Kairos knows (the side panel's Memory tab; the numbers are the lines' own):
+
+```text
+kairos memory you | pages [NAME] | threads | changes
+kairos memory add TEXT [--about NAME] [--due YYYY-MM-DD]
+kairos memory fix N TEXT | forget N | pin N | unpin N | done N | undo N
+kairos memory keep N new|old|both     two facts disagree: which is right
+kairos memory skip CHAT | unskip CHAT   keep a chat out of it
+kairos memory learn on|off | read     learn from chats when nothing else runs; read them now
+```
+
 In a chat, a line `remembered from "…" (day)` shows which earlier chats were added to the message. The same is in the window:
 Settings > Context and memory > Memory of earlier chats, and the chat search.
 

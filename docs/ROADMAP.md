@@ -130,6 +130,12 @@ processor); matching earlier chats added to each message; `memory_search` and `m
 Measured: right passage first 31/31 on made-up chats; in the app a new chat answered a question about an earlier chat, in other
 words, with the chat and day. Not yet: compiled pages, open threads, skills, the Memory screen (steps 2 and 3).
 
+**Built on 2026-12-18: step 2 of [MEMORY.md](MEMORY.md), what Kairos knows** (`server/memory/facts-store.mjs`, `learn.mjs`, `pages.mjs`,
+`learner.mjs`; the side panel's Memory tab, `kairos memory`, Markdown in `Documents\KairosData\Memory`). Quiet chats are read by the local
+model when nothing else runs; each fact needs the person's own words, found by code, and a second yes from the model; facts change, finish
+and disagree with a history and an undo. The pages are printed by code, so the planned test questions for pages are not needed. Not yet:
+skills from work (step 3), facts from folders or notes, a backup, the older `memory_remember` notes in the same list (they are shown beside it).
+
 **Shape (asked for on 2026-12-16): hybrid search, the agent decides when to look, and knowledge compilation.** No limit on the number of notes.
 1. *Raw records*: every chat, note and job result, kept as it was. Never rewritten.
 2. *Compiled pages*: Markdown pages by subject that link to each other, readable in Obsidian. Every fact names its source. This is the "LLM wiki" pattern.

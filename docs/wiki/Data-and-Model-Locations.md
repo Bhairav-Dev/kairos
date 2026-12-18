@@ -12,6 +12,7 @@ These are the default places on Windows. `Documents` is your own Documents folde
 | Chats | `%USERPROFILE%\.kairos` |
 | Vault, undo points, activity feed and run records, artifacts | `%USERPROFILE%\.kairos\data` |
 | Memory's index of every chat (words and meaning) | `%USERPROFILE%\.kairos\data\memory\index.sqlite` |
+| What Kairos knows: the pages, and the list they are printed from | `Documents\KairosData\Memory`, and `%USERPROFILE%\.kairos\data\memory\facts.sqlite` |
 | Memory's parts (embedding engine and model, re-ranker), about 934 MB | `%LOCALAPPDATA%\Kairos\components\memory` |
 | The browser's kept sign-ins and cookies ([Stay signed in](Stay-Signed-In)) | `%USERPROFILE%\.kairos\data\browser\profile` |
 

@@ -11,6 +11,10 @@ Guides for each feature: the [wiki](https://github.com/Bhairav-Dev/kairos/wiki).
 
 ### Added
 
+- **What Kairos knows.** When nothing else runs, Kairos reads quiet chats with the local model and keeps what is worth remembering, each
+  with your own words as proof: about you, people, products, shops and suppliers, with their history, what is still open, and a diary. The
+  Memory tab of the side panel, `kairos memory`, and Markdown pages in `Documents\KairosData\Memory` show the same; every line can be
+  corrected, pinned, forgotten and undone. A new chat starts with a short "You".
 - **Memory of earlier chats.** Every chat is kept and searchable by words and by meaning (Qwen3-Embedding), re-ranked
   (hs-rerank-1), all on this computer; matching earlier chats are added to each message, and the agent can search and open them
   (`memory_search`, `memory_read`). The chat search and `kairos recall` search what was said; Settings > Memory of earlier chats and

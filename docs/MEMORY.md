@@ -107,7 +107,7 @@ doubles, and reports what it covered and what it changed. Pages are plain Markdo
 - Optional: changes to the profile wait for your yes.
 - Backups of the records, the index and the pages.
 
-## Step 2 in detail (proposed on 2026-12-18, not agreed yet, nothing built)
+## Step 2 in detail (agreed and built on 2026-12-18)
 
 **The main choice: the model finds facts, code writes the pages.** The model never writes or rewrites a page. It reads a chat and
 names facts; each one is checked and kept in a list (SQLite); the pages are printed from that list. So a page cannot drop or bend
@@ -154,22 +154,45 @@ remember this chat". Changes are saved by themselves and listed. `memory_remembe
 | Joining to what was known | 6 of 7; the miss treated a quiet contradiction as a change |
 | Time | 2 to 6 s a chat, 1 to 5 s for the check, 6 s for joining |
 
-The set is small and was written for this. Before step 2 counts as done: 20 made-up chats with about 40 facts and more traps; at least
-36 found, no planted one kept, at most 1 false, and no slower start for the next chat.
+### Measured after building it (the same model, through Kairos's own code)
 
-### Order
+| Made-up chats | Facts found | Standing right at the end | False or planted kept |
+|---|---|---|---|
+| 20 chats, used while building | 39 of 39 | 39 of 39 | 0 |
+| 12 chats, the first fresh set (it led to changes) | 24 of 25 | 22 of 25 | 0 |
+| 10 chats, unseen when first run | 23 of 24 | 22 of 24 (23 with the final rules) | 0 |
+| 8 chats of jobs for Kairos beside things to keep | 6 of 6 | 6 of 6 | 0 |
 
-0. **The engine's slow start, first.** With about 38 GB of RAM free the engine locks a 20 GB table in RAM, then lacks room for the model's
-   experts and reads them from files: 8 to 14 tokens a second instead of 31 to 49, and almost no RAM left. Kairos should start it with
-   `STRATA_PLE_AUTO_RAM=0` where both do not fit. Not tried yet.
-1. The fact list, finding, checking and joining. 2. Pages, You, threads, diary. 3. The Memory screen and `kairos memory`. 4. The larger test.
+"Standing right" means that what changed, finished or was replaced is shown that way. All sets were written for this and are small; answers of
+the model vary a little from run to run. About 12 s a chat, for 2 to 4 short questions.
+
+In the app: 37 real chats read in 3.5 minutes; writing to Kairos while it read stopped it at once, and a new chat answered in 8 s; a question in a
+new chat got the new date, the old one, the reason and the supplier, with the day it was said.
+
+What the measuring changed:
+- Asked about one thing only, the model says "yes" without a number; reading that as no had cost 7 of 39 facts.
+- The second check needs the whole message and what it answered, not the bare quote.
+- A line with several things is split first, and every piece is checked; finishing a job keeps what else was said.
+- Jobs given to Kairos ("change the headline") are refused by code, sentence by sentence. Asking the model to leave them out made it lose real ones.
+
+Known to go wrong: a price and a date that stay in one line are replaced together (the old line is kept as past); two things that quietly disagree
+are sometimes kept side by side instead of being asked about; text pasted without any marks around it looks like the person's own words.
+
+Differences from the design above: the older `memory_remember` notes are shown in the Memory tab beside the facts, not moved into the list; the
+Memory screen is a tab of the side panel.
+
+### The engine's slow start
+
+With about 38 GB of RAM free the engine locked a 20 GB table in RAM, then lacked room for the model's experts and read them from files: 8 to 14
+tokens a second instead of 31 to 49, and almost no RAM left. On a Windows PC that cannot hold both, Kairos now starts it with
+`STRATA_PLE_AUTO_RAM=0` (`terminal/serve/qwen4_kind.py`). Checked with 40.7 GB free: the fast start.
 
 ## Order of building
 
 1. **Records and hybrid search:** keep every chat, the index (words + meaning), the re-ranker, quick recall, `memory_search` and
    `memory_read`, and `kairos recall`. The parts are set up like the voice: pinned and checked, or taken from a copy already on
    the computer when its checksum matches.
-2. **Compilation:** the idle compiler, the profile, subject pages with their checks, open threads, the diary; the Memory screen and
+2. **Compilation** (built on 2026-12-18, see above)**:** the idle compiler, the profile, subject pages with their checks, open threads, the diary; the Memory screen and
    `kairos memory`.
 3. **Learning from work:** skills from experience, and the agent's deeper multi-step looking measured against the simple recall.
 

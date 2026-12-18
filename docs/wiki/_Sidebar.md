@@ -9,6 +9,7 @@
 - [Secrets vault](Use-the-Secrets-Vault)
 - [Stay signed in](Stay-Signed-In)
 - [Remember earlier chats](Remember-Earlier-Chats)
+- [What Kairos knows](What-Kairos-Knows)
 - [Online helpers](Use-Online-Helpers)
 - [Artifacts and dashboard](Keep-Artifacts-and-a-Dashboard)
 - [To-do list](Run-a-To-Do-List)

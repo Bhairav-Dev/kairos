@@ -13,6 +13,7 @@ import { ChangesTab } from '../components/side/ChangesTab';
 import { ActivityTab } from '../components/side/ActivityTab';
 import { TasksTab } from '../components/side/TasksTab';
 import { ArtifactsTab } from '../components/side/ArtifactsTab';
+import { MemoryTab } from '../components/side/MemoryTab';
 import { VaultTab } from '../components/side/VaultTab';
 
 /**
@@ -21,7 +22,7 @@ import { VaultTab } from '../components/side/VaultTab';
  */
 const TABS: Record<SideTab, { icon: IconName; label: string }> = {
   browser: { icon: 'globe', label: 'Browser' }, terminal: { icon: 'terminal', label: 'Terminal' }, files: { icon: 'folder', label: 'Files' },
-  changes: { icon: 'diff', label: 'Changes' }, activity: { icon: 'activity', label: 'Activity' }, tasks: { icon: 'clock', label: 'Tasks' }, artifacts: { icon: 'layers', label: 'Artifacts' }, vault: { icon: 'shield', label: 'Vault' },
+  changes: { icon: 'diff', label: 'Changes' }, activity: { icon: 'activity', label: 'Activity' }, tasks: { icon: 'clock', label: 'Tasks' }, artifacts: { icon: 'layers', label: 'Artifacts' }, memory: { icon: 'memory', label: 'Memory' }, vault: { icon: 'shield', label: 'Vault' },
 };
 
 export function SidePanel() {
@@ -42,7 +43,7 @@ export function SidePanel() {
       <div className="side__grip" role="separator" aria-orientation="vertical" aria-label={say('Panel width')} tabIndex={0} onPointerDown={drag} onKeyDown={e => { if (e.key === 'ArrowLeft') setSide({ width: Math.min(window.innerWidth - 480, side.width + 40) }); if (e.key === 'ArrowRight') setSide({ width: Math.max(340, side.width - 40) }); }}/>
       <header className="side__head"><Icon name={TABS[side.tab].icon} size={16}/><h2>{TABS[side.tab].label}</h2><span className="spacer"/><IconBtn name="x" size={16} title={say('Close the panel (Ctrl+J)')} onClick={() => setSide({ open: false })}/></header>
       <div className="side__body">
-        {side.tab === 'browser' ? <BrowserTab chat={chat}/> : side.tab === 'terminal' ? <TerminalTab chat={chat}/> : side.tab === 'files' ? <FilesTab chat={chat}/> : side.tab === 'changes' ? <ChangesTab chat={chat}/> : side.tab === 'activity' ? <ActivityTab chat={chat}/> : side.tab === 'vault' ? <VaultTab/> : side.tab === 'artifacts' ? <ArtifactsTab/> : <TasksTab/>}
+        {side.tab === 'browser' ? <BrowserTab chat={chat}/> : side.tab === 'terminal' ? <TerminalTab chat={chat}/> : side.tab === 'files' ? <FilesTab chat={chat}/> : side.tab === 'changes' ? <ChangesTab chat={chat}/> : side.tab === 'activity' ? <ActivityTab chat={chat}/> : side.tab === 'vault' ? <VaultTab/> : side.tab === 'memory' ? <MemoryTab/> : side.tab === 'artifacts' ? <ArtifactsTab/> : <TasksTab/>}
       </div>
     </aside> : null}
     <nav className="side-strip" aria-label={say('Side panel')}>

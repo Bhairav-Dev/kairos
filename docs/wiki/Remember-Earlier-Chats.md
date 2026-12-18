@@ -64,5 +64,5 @@ answer: the right passage came first for 31 of 31, reworded ones included; a sea
 message held the answer for 22 of 31, with 1 wrong passage among 22 notes; an unrelated question added no note. The test set was
 written for the test and is small. Details: [`docs/MEMORY.md`](https://github.com/Bhairav-Dev/kairos/blob/main/docs/MEMORY.md).
 
-**Not yet:** pages about you and your work compiled from the chats, open threads, skills learned from work, and a Memory screen to
-see and correct them. These are the next steps of the design.
+**Next to this:** [What Kairos knows](What-Kairos-Knows), the facts it keeps from your chats, page by page. **Not yet:** skills learned
+from work.

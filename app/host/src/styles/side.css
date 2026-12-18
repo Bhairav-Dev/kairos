@@ -181,3 +181,18 @@
 /* Memory results under the sidebar's chat search (MemorySearchResults): what was said in earlier chats, by meaning too. */
 .nav-memory { padding: 4px 10px 10px; border-bottom: 1px solid var(--line, rgba(127, 127, 127, 0.18)); max-height: 40vh; overflow-y: auto; }
 .nav-memory .recent-chat { width: 100%; text-align: left; }
+
+/* Memory: what Kairos knows, line by line. */
+.side-memory { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
+.side-knowns { list-style: none; margin: 0; padding: 0; }
+.side-known { display: flex; align-items: flex-start; gap: 2px; padding: 9px 8px 9px 14px; border-bottom: 1px solid var(--st-line-soft); }
+.side-known[data-past] .side-known__text p:first-child { color: var(--st-ink-muted); text-decoration: line-through; }
+.side-known__text { flex: 1; min-width: 0; }
+.side-known__text p { margin: 0; font-size: var(--st-fs-sm); line-height: 1.5; overflow-wrap: anywhere; }
+.side-known__text .side-sub { font-size: var(--st-fs-xs); }
+.side-known__edit { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+.side-known__ask p { margin: 0 0 4px; font-size: var(--st-fs-xs); color: var(--st-ink-soft); }
+.side-known__ask .side-bar { flex-wrap: wrap; }
+.side-known__ask .st-btn { white-space: normal; text-align: left; height: auto; padding-block: 6px; }
+.side-known__head { margin: 14px 14px 4px; font-size: var(--st-fs-xs); font-weight: 600; color: var(--st-ink-soft); }
+.side-known__page summary { padding: 10px 14px; cursor: pointer; font-size: var(--st-fs-sm); font-weight: 600; border-bottom: 1px solid var(--st-line-soft); }

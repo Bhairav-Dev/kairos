@@ -34,6 +34,10 @@ added to a message only when it matches well, marked as notes and never as instr
 fact came from. Text from web pages or files the agent read is not indexed, only what you and Kairos said. Deleting a chat removes
 it from memory too. Anyone who can use your Windows account can search it. See [Remember earlier chats](Remember-Earlier-Chats).
 
+The facts Kairos keeps ([What Kairos knows](What-Kairos-Knows)) come from your own words only: each one needs a quote that code finds in
+a message of yours, outside pasted text, so a web page cannot plant one by asking. Text you paste without any marks around it looks like
+your own words; the second check and the Memory tab are there for that. Passwords and keys are refused.
+
 ## The vault: keys it can use but never see
 
 Secrets are sealed in a file protected by Windows for your user account. The agent sees only names; Kairos puts the value in at the

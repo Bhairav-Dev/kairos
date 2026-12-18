@@ -13,7 +13,7 @@ import { saveSnapshot } from './snapshot.mjs';
 import { resolvePython, shellPrefix } from './python-resolver.mjs';
 import { chooseFolder, chooserUnavailable, typedFolder } from './folder-dialog.mjs';
 import { createLocalShare } from './local-share.mjs';
-import { workspaceBases } from './model-directory-default.mjs';
+import { documentsFolder, workspaceBases } from './model-directory-default.mjs';
 import { createTaskService, validateTask } from './tasks.mjs';
 import { createTodo, todoFile } from './todo.mjs';
 import { createTodoRunner } from './todo-run.mjs';
@@ -34,6 +34,7 @@ import { createVoiceRoutes } from './voice-routes.mjs';
 import { createVault, runVaultTool } from './vault.mjs';
 import { createMemory } from './memory/memory.mjs';
 import { MEMORY_TOOL_NAMES, runMemoryTool } from './memory/tools.mjs';
+import { createKnownRoutes } from './memory/known-routes.mjs';
 import { createSiteLogins } from './site-logins.mjs';
 import { ARTIFACT_TOOL_NAMES, createArtifactLibrary, runArtifactTool } from './artifact-library.mjs';
 import { SESSION_KEY as CHAT_SESSION_KEY } from './agent/plugins/strata-chat-tag.mjs';
@@ -838,6 +839,7 @@ async function runAgentTurn({ res, controller, chatId, body, message, workspaceI
     catch (e) { write({ type: 'error', message: plainNoModel(e.message) }); return; }
     choice = { instanceId: instance.id };
   }
+  memory.learner.pause();   // the person writes: memory's own question to the model ends now
   const started = Date.now();
   // A turn the engine is serving must be visible to the rest of the host (Serving, unload guards).
   const entry = instance ? serving.open({ client: 'Strata chat', endpoint: '/agent', model: instance.apiModelId, instanceId: instance.id, gpuIds: instance.gpus.map(String), cancel: () => { void agent.stop(chatId); } }) : null;
@@ -880,6 +882,8 @@ async function runAgentTurn({ res, controller, chatId, body, message, workspaceI
     // Memory: what earlier chats said that matches this message (memory/memory.mjs), with where and when. Never blocks a turn.
     if (recallOn() && !/^\//.test(message.trim()) && !message.startsWith('SCRIPT:') && body.wake !== true) {
       try {
+        const about = agent.sessionOf(chatId) ? null : memory.about();   // only with a chat's first message: the standing instructions stay as the engine has read them
+        if (about) message = `${message}\n\n${about}`;
         const recalled = await Promise.race([memory.recall(rawUserMessage, { chatId }), new Promise(r => setTimeout(r, 6000, null))]);
         if (recalled?.block) { message = `${message}\n\n${recalled.block}`; write({ type: 'memory-recall', items: recalled.items }); }
       } catch (e) { console.warn('[kairos] memory: recall failed:', e.message); }
@@ -1275,9 +1279,28 @@ const memoryChanged = () => { const send = () => { memorySent = Date.now(); memo
 const memoryPlaces = [];   // folders the person named for copies of memory's files (POST /api/recall/setup { from })
 const memory = createMemory({ dataDir: store.DATA_DIR, componentsDir: process.env.STRATA_COMPONENTS_DIR ? process.env.STRATA_COMPONENTS_DIR : join(store.DATA_DIR, 'components'), chatStore,
   folderOf: id => chatFolders.get(id) ?? null, busy: () => agent.runningTurns().length > 0,
+  pagesDir: KAIROS_SET.has('STRATA_WORKSPACE') || !process.env.STRATA_WORKSPACE ? join(KAIROS_SET.has('STRATA_WORKSPACE') ? dirname(WORKSPACE) : join(documentsFolder(), 'KairosData'), 'Memory') : join(store.DATA_DIR, 'memory', 'pages'),
+  // One question to the model that is loaded: never an online one, never loading one. It is on the list of requests like any other.
+  ask: async (system, user, { max = 400, signal } = {}) => {
+    const instance = native.resolveInstance(native.state().defaultId), began = Date.now();
+    const entry = serving.open({ client: 'Kairos memory', endpoint: '/chat/completions', model: instance.apiModelId, instanceId: instance.id, gpuIds: instance.gpus.map(String), cancel: () => memory.learner.pause() });
+    serving.mark(entry.id, { state: 'generating' });
+    try {
+      const r = await fetch(`http://127.0.0.1:${instance.port}/v1/chat/completions`, {
+        method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${instance.key}` }, signal: AbortSignal.any([AbortSignal.timeout(180_000), ...(signal ? [signal] : [])]),
+        body: JSON.stringify({ model: instance.apiModelId, temperature: 0, max_tokens: max, stream: false, reasoning_effort: 'none', messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }) });
+      if (!r.ok) throw new Error(`the model answered ${r.status}`);
+      const j = await r.json(); serving.finish(entry.id, { tokensOut: j.usage?.completion_tokens ?? null, durationMs: Date.now() - began });
+      return j.choices?.[0]?.message?.content ?? '';
+    } catch (e) { serving.finish(entry.id, { tokensOut: null, durationMs: Date.now() - began, ...(signal?.aborted ? {} : { error: e.message }) }); throw e; }
+  },
+  hold: () => (!native.hasLive() ? 'no model is loaded' : agent.runningTurns().length || serving.state().requests.some(r => ['queued', 'generating'].includes(r.state) && r.client !== 'Kairos memory') ? 'a chat is working' : null),
+  learnOn: () => process.env.KAIROS_LEARN !== '0' && store.get().memory?.learn !== false, scrubbed: t => vault.scrub(t), known: () => hub.send('side', { what: 'memory' }),
   places: () => [...memoryPlaces, ...library.folders(), join(homedir(), '.cache', 'huggingface', 'hub')], log: line => console.log(`[kairos] ${line}`), changed: memoryChanged });
 // Reading every chat into the index waits until Kairos has started (and loaded its model): memory never slows the start.
 setTimeout(() => void memory.syncAll().catch(e => console.warn('[kairos] memory: could not read the chats:', e.message)), 30_000).unref();
+const knownRoutes = createKnownRoutes({ memory, setLearn: on => store.update({ memory: { ...(store.get().memory ?? {}), learn: on } }), openFolder: dir => { spawn('explorer.exe', [dir], { detached: true, stdio: 'ignore' }).unref(); },
+  notes: () => cognitiveMemoryStore.list({ workspacePath: WORKSPACE, includeAllWorkspaces: true, limit: 200 }).map(m => ({ id: m.id, title: m.title, text: m.content, scope: m.scope })), forgetNote: id => cognitiveMemoryStore.forget({ id }) });
 const recallOn = () => process.env.KAIROS_RECALL !== '0' && store.get().memory?.recall !== false;
 const todoTimer = setInterval(() => todo.tick(), 3000);
 todoTimer.unref();
@@ -1910,6 +1933,12 @@ async function api(req, res, path, method, url) {
     } catch (e) { return error(res, e.status ?? 400, e.message); }
   }
   // --- the voice ----------------------------------------------------------
+  // --- what Kairos knows (memory/known-routes.mjs) ---
+  if (path === '/api/known' || path.startsWith('/api/known/')) {
+    if (!req.headers['x-strata-client']) return error(res, 403, 'Not allowed.');
+    try { const answer = await knownRoutes(method, path, method === 'POST' ? await readBody(req) : {}); return json(res, 200, answer.body); }
+    catch (e) { return error(res, e.status ?? 500, e.message); }
+  }
   // --- memory (memory/memory.mjs): search every chat, its setup and status ---
   if (path === '/api/recall' || path.startsWith('/api/recall/')) {
     if (!req.headers['x-strata-client']) return error(res, 403, 'Not allowed.');

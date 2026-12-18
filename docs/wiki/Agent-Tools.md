@@ -42,7 +42,8 @@ Two kinds:
 
 - **Earlier chats** (`memory_search`, `memory_read`, Kairos's own tool server): search everything said in every chat, by words and
   by meaning, re-ranked, and open a chat at a message. They only read, so they never ask first and work in **Read only** mode.
-  Matching earlier chats are also added to each message by themselves. See [Remember earlier chats](Remember-Earlier-Chats).
+  Matching earlier chats are also added to each message by themselves, with the facts Kairos keeps from them. See
+  [Remember earlier chats](Remember-Earlier-Chats) and [What Kairos knows](What-Kairos-Knows).
 - **Saved notes** (`memory_remember`, `memory_recall`, `memory_list`, `memory_forget`): short notes the model saves itself, or
   after phrases like "from now on", recalled at a chat's first turn.
 

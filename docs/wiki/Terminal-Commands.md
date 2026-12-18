@@ -47,6 +47,7 @@ opens it. `kairos --help` and `kairos COMMAND --help` print the help. The full d
 | `kairos vault` · `add NAME SITE… [--note]` · `sites NAME SITE…` · `rm NAME` | [Use the secrets vault](Use-the-Secrets-Vault) |
 | `kairos vault login NAME SITE USER [--manual] [--no-remember]` | [Stay signed in to your sites](Stay-Signed-In) |
 | `kairos recall WORDS [--from DAY] [--to DAY] [--chat ID]` · `kairos memory` · `memory setup [--from FOLDER]` · `memory recall on\|off` · `memory index` | [Remember earlier chats](Remember-Earlier-Chats) |
+| `kairos memory you` · `pages [NAME]` · `threads` · `changes` · `add` · `fix N` · `forget N` · `pin N` · `done N` · `undo N` · `keep N new\|old\|both` · `skip CHAT` · `learn on\|off` · `read` | [What Kairos knows](What-Kairos-Knows) |
 | `kairos limit [N\|none]` | How many conversations may work at once; see [Settings](Settings) |
 | `kairos artifacts [WORDS]` · `show ID [N]` · `versions ID` · `restore ID N` · `save FILE [--title] [--id]` · `export ID FILE [N]` · `rm ID` · `dashboard` · `card NAME …` | [Keep artifacts and a dashboard](Keep-Artifacts-and-a-Dashboard) |
 | `kairos media FILE` · `resize` · `crop` · `rotate` · `flip` · `convert` · `trim` · `gif` · `frames` · `sound` · `mute` · `speed` | [Edit pictures and video](Edit-Pictures-and-Video) |

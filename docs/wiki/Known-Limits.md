@@ -42,8 +42,8 @@ What is not verified, what is slow, and what is not built yet. Each guide repeat
 - **Pictures and video:** joining clips, text or a logo on a picture, batch edits, shipping ffmpeg.
 - **Side panel:** dragging files in; more than one browser tab; keeping sign-ins made in a second browser that runs at the same time
   (it works on a copy of the profile).
-- **Memory:** pages about you and your work compiled from the chats, open threads, skills learned from work, and a Memory screen to
-  see and correct them (steps 2 and 3 of [`docs/MEMORY.md`](https://github.com/Bhairav-Dev/kairos/blob/main/docs/MEMORY.md)).
+- **Memory:** skills learned from work (step 3 of [`docs/MEMORY.md`](https://github.com/Bhairav-Dev/kairos/blob/main/docs/MEMORY.md));
+  facts from folders or notes outside Kairos; a backup of the memory.
 - **Image generation:** no model with a licence that allows commercial use has been chosen yet.
 
 The full list, with dates, is [`docs/ROADMAP.md`](https://github.com/Bhairav-Dev/kairos/blob/main/docs/ROADMAP.md).
