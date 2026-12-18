@@ -1,58 +1,104 @@
-# Memory for years: the design
+# Memory for years: agentic hybrid RAG with knowledge compilation
 
-The goal: one Kairos that remembers everything you talked about, across chats, the window and the terminal, for years, and can say
-where it remembers it from. The plan and the research behind it are in [ROADMAP.md](ROADMAP.md), section 2. This page is how it is
-built, in three steps. Each step is useful alone; each later step builds on the one before.
+The goal: one Kairos that knows you. It remembers what you talked about, who and what matters to you, what you are in the middle
+of, and how you like things done, across chats, the window and the terminal, for years, and it can say where it knows each thing
+from. Everything stays on this computer.
 
-## What exists today
+The shape was decided on 2026-12-16 and checked against the research on 2026-12-17 ([ROADMAP.md](ROADMAP.md), section 2):
+raw records kept as they were, **hybrid search** (by words and by meaning), an **agent that decides how to look**, and **knowledge
+compilation** into checked pages, kept up while the computer is idle. This page is how it is built. The loop that makes Hermes feel
+like it never forgets (below) is how the store gets fed.
 
-- Every chat is one file, `%USERPROFILE%\.kairos\data\chats\<id>.json`, with each message and its time. Window and terminal chats
-  are saved the same way.
-- `server/cognitive-memory.mjs`: short notes the model saves itself (`memory_remember`), 500 per folder, recalled only at a chat's
-  first turn, matched by hashed words. Node's built-in SQLite with word search (FTS5) is already used there and in
-  `server/workspace-index.mjs`.
-- **Archived chats are deleted after seven days** (`src/lib/store.ts`, `ARCHIVED_CHAT_RETENTION_MS`). For memory this must stop.
-- The agent cannot look at any other chat.
+## The layers
 
-## Step 1: every chat kept and searchable
+```
+  you ──► chats, notes, job records, your folders            1. raw records   (never rewritten)
+              │
+              ├──► index: words (BM25) + meaning (embeddings)  2. hybrid search
+              │
+              └──► idle compiler ──► pages: You, people,      3. knowledge compilation
+                                     projects, shops, threads,     (checked, sourced)
+                                     skills, diary
+                                              │
+  your message ──► quick recall (no model call) + the agent's  4. agentic retrieval
+                   own searches, reads and follow-ups ──► answer with its sources
+```
 
-1. **Keep every chat.** The seven-day delete of archived chats is turned off. Archived means out of the list, not gone. A chat is
-   deleted only when you delete it, and then it is also removed from the search index (a delete that really deletes).
-2. **A search index of all chats** (`server/chat-index.mjs`, its own SQLite file beside the chats). One row per message: the chat,
-   its title, its folder, who said it, and when. Word search ranked with BM25, which the research found the strongest cheap
-   default. The index is updated when a chat is saved, and at start for anything saved while Kairos was closed. Adding and
-   being searchable are two steps: the status says how many messages are not indexed yet, never silently missing.
-3. **Two tools for the agent:**
-   - `chat_search(words, from?, to?, folder?)`: the best matching passages across all chats, each with its chat, date and
-     who said it. Dates are part of the search ("last week", "in November"), not a filter after it.
-   - `chat_read(chat, message?)`: opens a chat at the passage, with the messages around it.
-   The agent decides when to look; its instructions say to look whenever you refer to something said before. Its answer says
-   where a memory comes from (an earlier chat, with its date) or that it comes from the model itself.
-4. **Same in the window and the terminal:** a search box over all chats in the window (results open the chat at the message),
-   and `kairos recall WORDS [--from DATE] [--to DATE]`.
-5. **Rules kept from the plan:** only your chats, notes and job results are memory; text from web pages or files the agent read
-   is not memory unless you say so, and text in a memory is never an instruction. Vault secrets do not reach a chat: tool results
-   are cleaned of them before the model sees them (a secret you type into a message yourself is not cleaned).
+### 1. Raw records
 
-Test: chats about distinct made-up subjects across several days, then questions in a new chat that need them ("what did we decide
-about X last Tuesday?"); measured how often the right chat and passage are found, and how much each search adds to the answer's
-time on this computer.
+Every chat (window, terminal, to-do jobs, helpers' results), notes you give it, and folders you name (an Obsidian vault, a
+business folder). Kept forever and never rewritten: the seven-day delete of archived chats is turned off, and deleting something
+really deletes it, from every layer. Adding and being searchable are two steps; the status shows what is not indexed yet.
 
-## Step 2: search by meaning
+### 2. Hybrid search
 
-Word search misses a paraphrase ("the shirt shop" vs "the clothing store"). Step 2 adds a small local embedding model, run on the
-processor (the graphics card is full with the main model), and mixes its ranking with the word search. QMD (MIT) is tried first,
-as the roadmap says, and tested on this computer before it is relied on. This step needs a model download; its size is shown
-and it waits for a yes.
+Both kinds of search from the start, fused into one ranking (reciprocal rank fusion), then re-ranked:
 
-## Step 3: pages about you and your work
+- **Words:** SQLite FTS5 with BM25 (built into Node, already used in Kairos). The strongest cheap default as the collection grows.
+- **Meaning:** a small local embedding model on the processor (the graphics card is full with the main model), so "the shirt shop"
+  finds "the clothing store". Its download is shown with its size and waits for your yes.
+- **Re-ranking** of the top results by a small local re-ranker, if it is fast enough on this processor; measured before it is kept.
+- **Dates and scope are part of the search**, not a filter afterwards: "last week", "in the Printify chats", "this folder".
 
-Compiled Markdown pages by subject (you, the business, each project), readable in Obsidian, each fact linked to the chat it came
-from, written while the computer is idle. No page is used before it passes its test questions (the WiCER check in the roadmap),
-and two facts that disagree are asked about, not merged. A Memory screen shows them: see, correct, forget. Backups of the chats,
-the index and the pages.
+QMD (MIT) does words + meaning + re-ranking over Markdown with small local models and can run inside the host: it is tried first,
+on this computer, because of its open Windows problems. If it fails, the same is built on SQLite FTS5 plus a vector table.
+
+### 3. Knowledge compilation
+
+While no chat is working (the one model slot belongs to you first), a compiler reads new records and keeps Markdown pages:
+
+- **You:** a profile always in the prompt (about 1,500 to 2,500 tokens, put in once per chat so the prompt cache keeps it cheap):
+  your business, how you like answers, your decisions.
+- **Subjects:** one page per person, project, product, shop, supplier, tool: what is true now, what changed and when.
+- **Open threads:** things said and not finished ("launch the hoodie drop Friday"), with dates; brought up when due, closed when done.
+- **Skills:** after real work or a correction, the steps that worked and your preferences for the job (the skills Kairos already reads).
+- **Diary:** a dated paragraph per chat.
+
+Every fact links to the record it came from. A page is used only after it passes test questions made from its own sources, and
+what it dropped is put back (the WiCER check: unchecked compilation failed badly in 53 to 60% of cases). Two facts that disagree
+are not merged: the newer is used and you are asked once. The compiler works in small pieces that can stop and continue, makes no
+doubles, and reports what it covered and what it changed. Pages are plain Markdown, readable in Obsidian or Vim.
+
+### 4. Agentic retrieval
+
+- **Quick recall before every answer:** a search with no model call (milliseconds) over the pages, threads and diary adds the few
+  lines that match well, with their sources. The small local model does not have to remember to look.
+- **The agent's own looking:** tools `memory_search` (hybrid, over pages and records, with dates and scope), `memory_read` (a page
+  or a chat at the exact passage) and `memory_note` (save something now). It plans its own searches: rewords a question, searches
+  again, follows a page's links to its sources, and stops when it has enough. Research: an agent searching saved records as files
+  beat plain RAG (72.5% against 48.5%) but is slow, and does best after a ranked search, so ranked search comes first and the
+  agent's looking goes from there.
+- **Every answer says where it comes from:** a page, an earlier chat (with its date), or the model itself.
+
+## You stay in charge
+
+- A **Memory** screen and `kairos memory`: the profile, pages, threads, skills, what the compiler last changed, and what is not
+  indexed yet. Correct, forget (from every layer), pin what must never change.
+- Only your own words and the work's results become memory. Text from web pages, files or emails the agent read is not memory unless
+  you say so, and text in a memory is never an instruction (planted memories are tested for). Vault secrets never go into memory.
+- Optional: changes to the profile wait for your yes.
+- Backups of the records, the index and the pages.
+
+## Order of building
+
+1. **Records and hybrid search:** keep every chat, the index (words + meaning, QMD tried first), quick recall, `memory_search` and
+   `memory_read`, and `kairos recall`. Needs the embedding model download (asked first).
+2. **Compilation:** the idle compiler, the profile, subject pages with their checks, open threads, the diary; the Memory screen and
+   `kairos memory`.
+3. **Learning from work:** skills from experience, and the agent's deeper multi-step looking measured against the simple recall.
+
+Each step is tested with made-up chats spread over days and questions that need them. Measured: how often the right memory is found,
+how much time it adds to an answer on this computer, and whether a wrong or planted memory gets through.
+
+## Taken from Hermes (checked on 2026-12-18)
+
+From the Hermes Agent docs (hermesagent.com: memory, memory-providers, sessions, skills): a small profile and notes always in the
+prompt (1,375 and 2,200 characters), a background review after each turn that saves memory and skills, skills written from
+experience, and FTS5 search over past sessions when the agent decides to. Its deeper user model (Honcho) is a plugin on Honcho's
+cloud or self-hosted. Kairos keeps the loop and goes further: hybrid search, checked compiled pages instead of two small files,
+recall that does not wait for the model to decide, and open threads.
 
 ## Not in this design
 
-- An online memory service: everything stays on this computer.
+- An online memory service: nothing leaves this computer.
 - Training the model on your chats.
