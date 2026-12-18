@@ -199,6 +199,12 @@ Sources: [3D](https://arxiv.org/html/2611.28783), [web and games](https://arxiv.
 The engine can run Qwen-Image-2.1-Turbo on this card by parking the chat model (about 10 GB of downloads, `docs/IMAGES.md`
 upstream). **Its licence is research-only, so not for a shop.** Find a model whose licence allows commercial use first.
 
+**Built on 2026-12-17: image and video tools with no AI model** (`server/media-tools.mjs`, `kairos media`, the Files tab of the side panel): resize, crop,
+rotate, flip and convert pictures (PNG, JPG, WebP); trim, resize, change speed, mute and convert videos (MP4, WebM, GIF); stills from a video; its sound
+as MP3. ffmpeg does the work (found on PATH; Kairos does not ship it). Agent tools media_info, image_edit, video_edit, video_frames, audio_extract. Every
+result is a new file beside the original, inside the chat's folder. Tested with the real local model (a 300 px WebP copy and a GIF made through the tools)
+and in the window (a resized copy from the Files tab). Not yet: joining clips, text or a logo on a picture, batch edits of a folder, shipping ffmpeg.
+
 ## Models (decided 2026-12-15)
 
 - **Everyday:** Qwen4-35B-A3B, the only open Qwen 4 model so far (Qwen4-Max is online only). Try its IQ3_XXS size (15.5 GB, 2.1 GB

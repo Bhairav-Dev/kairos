@@ -109,6 +109,11 @@ const GENERIC_VERBS = ['Using a tool', 'Used a tool', 'The tool failed'];
 const BROWSER_VERBS = {
   browser_search: ['Searching in the browser', 'Searched in the browser', "Couldn't search in the browser"],
   secret_list: ['Looking at the vault', 'Looked at the vault', "Couldn't read the vault"],
+  media_info: ['Looking at a media file', 'Looked at a media file', "Couldn't read the media file"],
+  image_edit: ['Editing a picture', 'Edited a picture', "Couldn't edit the picture"],
+  video_edit: ['Editing a video', 'Edited a video', "Couldn't edit the video"],
+  video_frames: ['Saving stills from a video', 'Saved stills from a video', "Couldn't save the stills"],
+  audio_extract: ['Saving the sound of a video', 'Saved the sound of a video', "Couldn't save the sound"],
   artifact_save: ['Saving to the library', 'Saved to the library', "Couldn't save to the library"],
   artifact_list: ['Looking at the library', 'Looked at the library', "Couldn't read the library"],
   artifact_read: ['Reading from the library', 'Read from the library', "Couldn't read from the library"],

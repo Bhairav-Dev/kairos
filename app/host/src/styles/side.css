@@ -162,3 +162,12 @@
 .side-secrets > li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto auto; gap: 8px; align-items: start; padding: 10px 12px; border-bottom: 1px solid var(--st-line-soft); font-size: var(--st-fs-sm); }
 .side-secrets > li > svg { margin-top: 2px; color: var(--st-accent-text); }
 .side-secrets .st-btn--icon { width: 28px; height: 28px; }
+
+/* Picture and video edits under a file's preview (MediaActions.tsx). */
+.side-media { display: flex; flex-direction: column; gap: 6px; padding: 8px 12px 12px; border-top: 1px solid var(--st-line-soft); }
+.side-media__row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: var(--st-fs-xs); }
+.side-media__row label { display: inline-flex; align-items: center; gap: 4px; color: var(--st-ink-soft); }
+.side-media__row input.st-input { width: 64px; padding: 2px 6px; }
+.side-media__row select { padding: 2px 6px; border: 1px solid var(--st-line); border-radius: var(--st-r-md); background: var(--st-surface-2); color: var(--st-ink); font: inherit; }
+.side-media__done { color: var(--st-accent-text); }
+.side-media__error { color: var(--st-danger-text); }

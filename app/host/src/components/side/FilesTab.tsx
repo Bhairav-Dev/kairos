@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { isMedia, MediaActions } from './MediaActions';
 import { api } from '../../lib/client';
 import { say } from '../../lib/say';
 import { sizeText, useSideEvent, when } from '../../lib/side';
@@ -43,6 +44,7 @@ export function FilesTab({ chat }: { chat: string | null }) {
         <IconBtn name="x" size={15} title="Close" onClick={() => { setLook(null); setPicked(null); }}/></header>
       {look.kind === 'image' && look.rawUrl ? <img className="side-look__img" src={look.rawUrl} alt={look.name}/> : look.rows ? <div className="side-look__body"><table className="side-csv"><tbody>{look.rows.slice(0, 200).map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody></table></div>
         : look.text !== undefined ? <pre className="side-look__body side-code">{look.text}</pre> : <p className="side-sub side-pad">{look.note ?? say('No preview for this kind of file.')}</p>}
+      {isMedia(look.name) ? <MediaActions chat={chat} path={look.path} name={look.name}/> : null}
     </section> : null}
   </div>;
 }

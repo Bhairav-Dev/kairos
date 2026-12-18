@@ -32,6 +32,7 @@ import { createVoiceEngine, VOICE_DEFAULTS } from './voice-engine.mjs';
 import { createVoiceRoutes } from './voice-routes.mjs';
 import { createVault, runVaultTool } from './vault.mjs';
 import { ARTIFACT_TOOL_NAMES, createArtifactLibrary, runArtifactTool } from './artifact-library.mjs';
+import { createMediaTools, inside as mediaInside, MEDIA_TOOL_NAMES, runMediaTool } from './media-tools.mjs';
 import { createAgentTaskRunner } from './agent/task-run.mjs';
 import { migrateSetup } from './setup.mjs';
 import { skillEdit } from './skill-edits.mjs';
@@ -1237,6 +1238,8 @@ const sideRoutes = createSideRoutes({ root: chatId => chatRoot(chatId), undo, ac
   browser: (chatId, action, folder) => visualBrowser.person(chatId, action, { workspacePath: folder }) });
 // The artifact library (artifact-library.mjs): pages, documents and tables kept across chats with every version, and the dashboard.
 const artifactLibrary = createArtifactLibrary({ dir: join(store.DATA_DIR, 'artifacts'), changed: what => hub.send('artifacts', what) });
+// Image and video tools with no AI model (media-tools.mjs): ffmpeg, in the chat's folder, never over a file.
+const mediaTools = createMediaTools({});
 // The voice (voice-*.mjs): offline speech to text and text to speech, set up on first use.
 let voiceSent = 0, voiceLater = null;
 const voiceChanged = () => { const send = () => { voiceSent = Date.now(); voiceLater = null; hub.send('voice', voiceSetup.status()); }; if (Date.now() - voiceSent > 500) send(); else voiceLater ??= setTimeout(send, 500); };
@@ -1410,6 +1413,14 @@ async function api(req, res, path, method, url) {
         ?? (latestVisualChatId && activeVisualTurns.get(latestVisualChatId))
         ?? { sessionId: body.sessionId || latestVisualChatId || 'default', workspacePath: WORKSPACE, mode: 'manual', history: [], vision: false };
       try {
+        if (MEDIA_TOOL_NAMES.includes(body.name)) {
+          // The tool server does not say which chat calls it. With one chat running that is the one; with several, the chat whose folder
+          // holds the file named (a chat in the window and one in the terminal at the same time used to send the call to the newest chat).
+          const turns = [...activeVisualTurns.values()].map(t => ({ t, root: chatRoot(t.sessionId) }));
+          const holder = turns.length > 1 && typeof body.args?.path === 'string' ? turns.filter(c => { try { return existsSync(mediaInside(c.root, body.args.path)); } catch { return false; } }) : [];
+          const use = holder.length === 1 ? holder[0] : { t: ctx, root: ctx.sessionId && ctx.sessionId !== 'default' ? chatRoot(ctx.sessionId) : ctx.workspacePath };
+          return json(res, 200, { text: await runMediaTool(mediaTools, body.name, body.args ?? {}, { root: use.root, mode: use.t.mode }), frame: null, includeImage: false });
+        }
         if (ARTIFACT_TOOL_NAMES.includes(body.name)) {
           return json(res, 200, { text: await vault.scrub(runArtifactTool(artifactLibrary, body.name, body.args ?? {}, { mode: ctx.mode, chatId: ctx.sessionId })), frame: null, includeImage: false });
         }
@@ -1822,6 +1833,16 @@ async function api(req, res, path, method, url) {
       if (one && one[2] && method === 'POST') { const b = await readBody(req); return json(res, 200, artifactLibrary.restore(one[1], b.version)); }
       if (one && !one[2] && method === 'PATCH') { const b = await readBody(req); return json(res, 200, artifactLibrary.rename(one[1], b.title)); }
       if (one && !one[2] && method === 'DELETE') return json(res, 200, artifactLibrary.remove(one[1]));
+    } catch (e) { return error(res, e.status ?? 400, e.message); }
+  }
+  // --- image and video tools (no AI model) ---------------------------------
+  if (path === '/api/media/info' || path === '/api/media/edit') {
+    if (!req.headers['x-strata-client']) return error(res, 403, 'Not allowed.');
+    try {
+      const b = method === 'POST' ? await readBody(req) : Object.fromEntries(url.searchParams);
+      const root = b.folder ? resolve(String(b.folder)) : b.chatId ? chatRoot(String(b.chatId)) : null;
+      if (path === '/api/media/info' && method === 'GET') return json(res, 200, { available: mediaTools.available(), ...(b.path ? { info: await mediaTools.info(root, b.path) } : {}) });
+      if (path === '/api/media/edit' && method === 'POST') { const r = await mediaTools.edit({ root, input: b.path, action: b.action, options: b.options ?? {}, name: b.name ?? null }); hub.send('side', { what: 'files' }); return json(res, 200, r); }
     } catch (e) { return error(res, e.status ?? 400, e.message); }
   }
   // --- helpers: Off, This computer, Online ---------------------------------

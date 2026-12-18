@@ -16,6 +16,7 @@ import { vaultCommand } from './vault.mjs';
 import { talkCommand, voiceCommand, VOICE_HELP } from './talk.mjs';
 import { helpersCommand } from './helpers.mjs';
 import { artifactsCommand } from './artifacts.mjs';
+import { mediaCommand } from './media.mjs';
 
 const HOST_DIR = resolve(import.meta.dirname, '..');
 /** Commands of the engine tools (Strata's Terminal). `code` is left out: it was never finished there, and plain `kairos` is the agent. */
@@ -48,6 +49,7 @@ ${p.bold('Engine tools')}
   kairos talk                a spoken conversation (kairos voice: set it up, voices)
   kairos helpers             helpers: off, on this computer, or online with limits on money
   kairos artifacts           the library of kept pages and tables, with versions, and the dashboard
+  kairos media FILE          image and video tools, no AI model: resize, crop, convert, trim, GIF, stills, sound
   kairos changes             what the agent changed here; undo a turn   kairos activity · kairos apps
   kairos doctor              check the engine        kairos launch     guided start
   kairos tools               all of them             kairos TOOL --help
@@ -214,8 +216,8 @@ async function main(argv) {
   if (argv[0] === 'tools') return engineTool(['--help']);
   if (argv[0] === 'code') throw new KairosError('Just run `kairos`: that is the agent.');
   if (ENGINE_COMMANDS.includes(argv[0])) return engineTool(argv);
-  const listing = argv[0] === 'chats' && argv.length === 1, todo = argv[0] === 'todo', library = argv[0] === 'library', side = ['changes', 'activity', 'apps'].includes(argv[0]), vaultWord = argv[0] === 'vault', voiceWord = argv[0] === 'voice', talkWord = argv[0] === 'talk', helpersWord = argv[0] === 'helpers', artifactsWord = argv[0] === 'artifacts';
-  let options = parseArgs(listing || todo || library || side || vaultWord || voiceWord || talkWord || helpersWord || artifactsWord ? [] : argv);
+  const listing = argv[0] === 'chats' && argv.length === 1, todo = argv[0] === 'todo', library = argv[0] === 'library', side = ['changes', 'activity', 'apps'].includes(argv[0]), vaultWord = argv[0] === 'vault', voiceWord = argv[0] === 'voice', talkWord = argv[0] === 'talk', helpersWord = argv[0] === 'helpers', artifactsWord = argv[0] === 'artifacts', mediaWord = argv[0] === 'media';
+  let options = parseArgs(listing || todo || library || side || vaultWord || voiceWord || talkWord || helpersWord || artifactsWord || mediaWord ? [] : argv);
   if (options.help) { console.log(HELP(p)); return 0; }
   if (options.version) { console.log(`Kairos ${JSON.parse(readFileSync(join(HOST_DIR, 'package.json'), 'utf8')).version}`); return 0; }
 
@@ -247,6 +249,7 @@ async function main(argv) {
   }
 
   if (vaultWord) return vaultCommand(argv.slice(1), { api, p });
+  if (mediaWord) return mediaCommand(argv.slice(1), { api, p, folder });
   if (helpersWord) return helpersCommand(argv.slice(1), { api, p });
   if (artifactsWord) {
     const typed = text => new Promise(r => { const rl = readline.createInterface({ input: process.stdin, output: process.stdout }); rl.question(text, a => { rl.close(); r(a); }); });

@@ -104,6 +104,21 @@ kairos artifacts card NAME [--value V] [--label L] [--text T] [--remove]
   old one; "restore" saves the old one again as the newest. In read-only (plan) mode it can read the library but not save to it.
 - Pages are shown in a sandboxed frame in the panel: their scripts run, but apart from Kairos's own page (no access to its data or storage).
 
+## Pictures and video (no AI model)
+
+```text
+kairos media FILE                       what it is: size, length, picture size, frame rate
+kairos media resize FILE 1200[x800] [--fit cover|exact]     kairos media crop FILE W H [X Y]
+kairos media rotate FILE 90|180|270     kairos media flip FILE horizontal|vertical
+kairos media convert FILE png|jpg|webp|mp4|webm|gif [--quality N]
+kairos media trim FILE START END        kairos media gif FILE [START END] [--width 480] [--fps 12]
+kairos media frames FILE --every 5 | --count 10 | --at 1:05    kairos media sound FILE [--as wav]    mute FILE    speed FILE 2
+```
+
+- Every result is a new file beside the original (photo-edited.webp, photo-edited-2.webp, ...); nothing is written over. Only files in the chat's folder
+  (or the folder you run kairos in) are read and written.
+- The agent has the same tools, and the side panel's Files tab has buttons under a picture or video. They need ffmpeg (winget install Gyan.FFmpeg).
+
 ## Helpers
 
 Helpers work on parts of a job at the same time. One switch (Settings > General > Helpers in the window):
