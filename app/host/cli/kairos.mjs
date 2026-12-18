@@ -11,6 +11,8 @@ import { KairosError, appPort, appProgram, applyFrame, chatSaver, createApi, his
 import { BANNER, clean, markdownWriter, palette, summary, toolLine } from './render.mjs';
 import { todoCommand } from './todo.mjs';
 import { libraryCommand } from './library.mjs';
+import { sideCommand } from './side.mjs';
+import { vaultCommand } from './vault.mjs';
 
 const HOST_DIR = resolve(import.meta.dirname, '..');
 /** Commands of the engine tools (Strata's Terminal). `code` is left out: it was never finished there, and plain `kairos` is the agent. */
@@ -39,6 +41,8 @@ ${p.bold('Options')}
 ${p.bold('Engine tools')}
   kairos models list         installed models        kairos monitor    live speed and memory
   kairos library             your model folders, and Hugging Face (kairos library --help)
+  kairos vault               secrets the agent uses by name, never sees
+  kairos changes             what the agent changed here; undo a turn   kairos activity · kairos apps
   kairos doctor              check the engine        kairos launch     guided start
   kairos tools               all of them             kairos TOOL --help
 
@@ -203,8 +207,8 @@ async function main(argv) {
   if (argv[0] === 'tools') return engineTool(['--help']);
   if (argv[0] === 'code') throw new KairosError('Just run `kairos`: that is the agent.');
   if (ENGINE_COMMANDS.includes(argv[0])) return engineTool(argv);
-  const listing = argv[0] === 'chats' && argv.length === 1, todo = argv[0] === 'todo', library = argv[0] === 'library';
-  let options = parseArgs(listing || todo || library ? [] : argv);
+  const listing = argv[0] === 'chats' && argv.length === 1, todo = argv[0] === 'todo', library = argv[0] === 'library', side = ['changes', 'activity', 'apps'].includes(argv[0]), vaultWord = argv[0] === 'vault';
+  let options = parseArgs(listing || todo || library || side || vaultWord ? [] : argv);
   if (options.help) { console.log(HELP(p)); return 0; }
   if (options.version) { console.log(`Kairos ${JSON.parse(readFileSync(join(HOST_DIR, 'package.json'), 'utf8')).version}`); return 0; }
 
@@ -235,6 +239,11 @@ async function main(argv) {
     return 0;
   }
 
+  if (vaultWord) return vaultCommand(argv.slice(1), { api, p });
+  if (side) {
+    const typed = text => new Promise(r => { const rl = readline.createInterface({ input: process.stdin, output: process.stdout }); rl.question(text, a => { rl.close(); r(a); }); });
+    return sideCommand(argv[0], argv.slice(1), { api, p, folder, ask: typed, interactive: terminal });
+  }
   if (library) {
     const typed = text => new Promise(r => { const rl = readline.createInterface({ input: process.stdin, output: process.stdout }); rl.question(text, a => { rl.close(); r(a); }); });
     return libraryCommand(argv.slice(1), { api, p, folder, ask: typed, interactive: terminal, width: process.stdout.columns ?? 110 });

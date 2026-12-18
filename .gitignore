@@ -29,3 +29,6 @@ app/desktop/src-tauri/resources/engine-bundle/*
 !app/desktop/src-tauri/resources/*/.gitignore
 app/desktop/src-tauri/gen/
 app/desktop/node_modules/
+
+# Download finish marks written when Strata Control runs from this checkout
+terminal/marks/

@@ -20,6 +20,12 @@ import { createTodoRunner } from './todo-run.mjs';
 import { createLibrary } from './library.mjs';
 import { createHuggingFace } from './hugging-face.mjs';
 import { createLibraryRoutes, ownModelFolder } from './library-routes.mjs';
+import { createUndo } from './undo.mjs';
+import { createActivity } from './activity.mjs';
+import { createProjectApps } from './project-apps.mjs';
+import { createTerminals, loadPty } from './terminals.mjs';
+import { createSideRoutes } from './side-routes.mjs';
+import { createVault, runVaultTool } from './vault.mjs';
 import { createAgentTaskRunner } from './agent/task-run.mjs';
 import { migrateSetup } from './setup.mjs';
 import { skillEdit } from './skill-edits.mjs';
@@ -775,6 +781,7 @@ async function runRemoteTurn({ selection, message, history, images = [], thinkin
 /** One agent turn for a chat, streamed to the caller as the NDJSON frames the chat already renders. */
 async function runAgentTurn({ res, controller, chatId, body, message, workspaceId, images = [] }) {
   const seenTools = [];
+  let runId = null, point = null;
   let assistantText = '';
   const write = frame => {
     if (frame?.type === 'agent-tool' && frame.tool) {
@@ -784,6 +791,7 @@ async function runAgentTurn({ res, controller, chatId, body, message, workspaceI
     } else if (frame?.type === 'delta' && typeof frame.text === 'string') {
       assistantText += frame.text;
     }
+    if (runId) { try { activity.frame(runId, frame, frame?.type === 'agent-tool' && /browser/.test(frame.tool?.name ?? '') ? { picture: visualBrowser.getState(chatId)?.frame ?? null } : undefined); } catch { /* the record never stops a turn */ } }
     if (!res.writableEnded && !res.destroyed) res.write(`${JSON.stringify(frame)}\n`);
   };
   const cwd = chatFolders.get(chatId) ?? (workspaceId ? workspaces.find(w => w.id === workspaceId)?.path : null) ?? WORKSPACE;
@@ -805,8 +813,17 @@ async function runAgentTurn({ res, controller, chatId, body, message, workspaceI
   // A turn the engine is serving must be visible to the rest of the host (Serving, unload guards).
   const entry = instance ? serving.open({ client: 'Strata chat', endpoint: '/agent', model: instance.apiModelId, instanceId: instance.id, gpuIds: instance.gpus.map(String), cancel: () => { void agent.stop(chatId); } }) : null;
   if (entry) serving.mark(entry.id, { state: 'generating' });
+  const turnMode = typeof body.mode === 'string' ? body.mode : 'manual';
+  try { runId = activity.begin({ chatId, title: String(message).slice(0, 160), folder: cwd, mode: turnMode, model: instance?.label ?? choice?.modelId ?? null, by: body.todo ? 'to-do list' : 'chat' }); } catch { runId = null; }
+  // A picture of the folder before the agent may change it (undo.mjs). Looking only, or no tools at all: nothing to take back.
+  if (!['plan', 'chat'].includes(turnMode) && !/^\/(compact|goal\s*$)/i.test(message.trim())) point = await Promise.race([undo.before(cwd, { chatId, title: String(message).replace(/\s+/g, ' ').slice(0, 120), mode: turnMode, run: runId }), new Promise(r => setTimeout(r, 30_000, { why: 'The folder took too long to picture.' }))]).catch(() => null);
   const settle = (tokensOut, error) => {
     if (entry) serving.finish(entry.id, { tokensOut, durationMs: Date.now() - started, ...(error ? { error } : {}) });
+    void (async () => {
+      const after = point?.id ? await undo.after(cwd, point.id).catch(() => null) : null;
+      if (runId) activity.end(runId, { outcome: controller.signal.aborted ? 'stopped' : error ? 'failed' : 'done', undo: after?.files?.length ? { id: point.id, files: after.files.length } : null });
+      if (after?.files?.length) hub.send('side', { what: 'changes', chatId, undo: point.id, files: after.files.length });
+    })();
     if (!error && !controller.signal.aborted && process.env.STRATA_AGENT_MEMORY !== '0') {
       setImmediate(() => {
         try {
@@ -1181,6 +1198,15 @@ const todo = createTodo({
 const kairosInstall = process.env.STRATA_INSTALL_DIR ?? join(dirname(process.env.STRATA_COMPONENTS_DIR), 'install');
 const library = createLibrary({ file: join(store.DATA_DIR, 'library.json'), configFolders: () => [{ folder: kairosInstall, by: 'Kairos' }, { folder: join(process.env.LOCALAPPDATA ?? homedir(), 'Strata', 'install'), by: 'Strata' }], ownFolder: () => ownModelFolder(kairosInstall), changed: () => hub.send('library', {}) });
 const libraryRoutes = createLibraryRoutes({ library, huggingFace: createHuggingFace(), downloads: fileDownloads, pick: async typed => (typed ? { path: typed } : chooseFolder('Choose a folder with models')) });
+// The side panel (side-routes.mjs): undo points and the record of every agent turn, the project's apps, terminals, the browser in the person's hands.
+const undo = createUndo({ dir: join(store.DATA_DIR, 'undo'), forbidden: () => [store.DATA_DIR, resolve(HERE, '..', '..'),process.env.STRATA_COMPONENTS_DIR], changed: () => hub.send('side', { what: 'changes' }) });
+const activity = createActivity({ dir: store.DATA_DIR, changed: () => hub.send('side', { what: 'feed' }) });
+const projectApps = createProjectApps({ changed: () => hub.send('side', { what: 'apps' }) });
+const terminals = createTerminals({ pty: loadPty([resolve(HERE, '..', '..', 'harness'), process.env.STRATA_HARNESS_DIR, join(process.env.STRATA_COMPONENTS_DIR ?? '', 'harness')]), changed: () => hub.send('side', { what: 'terminals' }) });
+const sideRoutes = createSideRoutes({ root: chatId => chatRoot(chatId), undo, activity, apps: projectApps, terminals, workspaceOf: path => workspaces.find(w => resolve(w.path).toLowerCase() === resolve(String(path)).toLowerCase()) ?? null,
+  browser: (chatId, action, folder) => visualBrowser.person(chatId, action, { workspacePath: folder }) });
+// The secrets vault (vault.mjs): the agent uses a secret by name, only on its sites, and never sees it.
+const vault = createVault({ file: join(store.DATA_DIR, 'vault.json') });
 const todoTimer = setInterval(() => todo.tick(), 3000);
 todoTimer.unref();
 
@@ -1344,6 +1370,11 @@ async function api(req, res, path, method, url) {
         ?? (latestVisualChatId && activeVisualTurns.get(latestVisualChatId))
         ?? { sessionId: body.sessionId || latestVisualChatId || 'default', workspacePath: WORKSPACE, mode: 'manual', history: [], vision: false };
       try {
+        if (['secret_list', 'browser_fill_secret', 'secret_web_request'].includes(body.name)) {
+          const text = await runVaultTool(vault, body.name, body.args ?? {}, { mode: ctx.mode, page: () => visualBrowser.getState(ctx.sessionId)?.url ?? null,
+            fill: (ref, value) => executeVisualBrowserTool(visualBrowser, { sessionId: ctx.sessionId, name: 'browser_type', args: { ref, text: value }, workspacePath: ctx.workspacePath, mode: ctx.mode, history: ctx.history }) });
+          return json(res, 200, { text: await vault.scrub(text), frame: null, includeImage: false });
+        }
         const out = await executeVisualBrowserTool(visualBrowser, {
           sessionId: ctx.sessionId,
           name: body.name,
@@ -1353,7 +1384,7 @@ async function api(req, res, path, method, url) {
           history: ctx.history,
         });
         return json(res, 200, {
-          text: out?.text ?? 'Done.',
+          text: await vault.scrub(out?.text ?? 'Done.'),
           frame: out?.llmFrame ?? out?.frame ?? null,
           includeImage: ctx.vision === true && body.name === 'browser_inspect_design',
         });
@@ -1721,6 +1752,24 @@ async function api(req, res, path, method, url) {
       return json(res, result.conflict ? 409 : 400, { error: result.error, conflict: Boolean(result.conflict) });
     }
     return json(res, 200, { apply: result.apply });
+  }
+  // --- the secrets vault: names, sites and notes out; a value only in, typed by the person ---
+  if (path === '/api/vault' || path.startsWith('/api/vault/')) {
+    if (!req.headers['x-strata-client']) return error(res, 403, 'Not allowed.');
+    const name = decodeURIComponent(path.slice('/api/vault/'.length));
+    try {
+      if (path === '/api/vault' && method === 'GET') return json(res, 200, { secrets: vault.list() });
+      if (path === '/api/vault' && method === 'POST') return json(res, 201, await vault.add(await readBody(req)));
+      if (name && method === 'PATCH') return json(res, 200, await vault.change(name, await readBody(req)));
+      if (name && method === 'DELETE') return json(res, 200, vault.remove(name));
+      return error(res, 405, 'Method not allowed.');
+    } catch (e) { return error(res, e.status ?? 500, e.message); }
+  }
+  // --- the side panel -----------------------------------------------------
+  if (path.startsWith('/api/side/')) {
+    if (!req.headers['x-strata-client']) return error(res, 403, 'Not allowed.');
+    try { const answer = await sideRoutes(method, path, ['GET', 'DELETE'].includes(method) ? {} : await readBody(req), url.searchParams, res); return answer ? json(res, 200, answer.body) : undefined; }
+    catch (e) { return error(res, e.status ?? 500, e.message); }
   }
   // --- the model library --------------------------------------------------
   if (path === '/api/library' || path.startsWith('/api/library/')) {
@@ -3204,7 +3253,7 @@ let stopping=false;
 const shutdown = async () => {
   if(stopping)return;stopping=true;
   clearInterval(housekeepingTimer);
-  clearInterval(taskTimer);tasks.close();clearInterval(todoTimer);todo.close();
+  clearInterval(taskTimer);tasks.close();clearInterval(todoTimer);todo.close();terminals.closeAll();void projectApps.closeAll();
   const timeout=setTimeout(()=>process.exit(0),control?45000:10000);timeout.unref();   // stopping an engine through Control: drained (15 s), then ended; the shell's deadline is longer
   server.close();
   // #6661: drain any in-flight or queued chat saves to disk before tearing down sockets and exiting.

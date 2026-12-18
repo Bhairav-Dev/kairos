@@ -1149,6 +1149,9 @@ function applyEvent(e: StreamEvent) {
       else if (t.status === 'done') { pushToast('success', 'Task finished', String(t.title ?? '')); workFinished(state.doneSound, Infinity); }
       break;
     }
+    case 'side':
+      window.dispatchEvent(new CustomEvent('strata:side', { detail: data }));
+      break;
     case 'library':
       window.dispatchEvent(new Event('strata:library'));
       break;

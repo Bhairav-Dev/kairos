@@ -26,6 +26,12 @@ signed-in browser (`--extension`) and has a `--secrets` file option. It is opt-i
 Order: vault and references, then service tools (Hetzner, Cloudflare), then the browser with the vault, then the desktop.
 Existing brokers to compare before building: mcp-warden, Passman (MIT), fnox, playwright-secure-mcp. Windows support unchecked.
 
+**Built on 2026-12-17: the vault** (`server/vault.mjs`, the side panel's Vault tab, `kairos vault`). Not in Credential Manager after all: one file in
+Kairos's data, sealed with AES-256-GCM, its key protected by Windows (DPAPI) for this user only. Each secret names the sites it may be used on. The agent
+has three tools: `secret_list` (names and sites), `browser_fill_secret` (types a value into a page field) and `secret_web_request` (a request with
+`{{secret}}` in a header, address or body). None of them returns the value, all refuse in plan mode, and every browser result is scrubbed of each
+value in its raw, base64, URL and JSON forms. Not yet: secrets for programs (only sites), service tools (Hetzner, Cloudflare).
+
 ## Asked for on 2026-12-16 (order to be decided)
 
 **First answer too slow.** In the app the first message of a chat reads about 12,400 tokens of instructions and tool descriptions at about
@@ -43,6 +49,11 @@ side by side. Today: both can be added as a connection, and a helper runs on a c
 - what leaves the computer is shown before the first time in a chat. Files a helper may read are named; secrets never go.
 - a limit on money for each job and each day, kept by Kairos, as well as the limit on the key itself.
 - Experiential Labs stores prompts by default; not storing them needs its paid plan (Pro). Ask for routes that do not train on the data.
+
+**Built on 2026-12-17: the side panel** (`src/app/SidePanel.tsx`, `server/side-routes.mjs`): Browser in the person's hands (the agent's own, so sign-ins are shared;
+fits the panel or desktop size), the project's apps from .claude/launch.json with a play button, real terminals (node-pty, xterm.js), Files, Changes with undo points
+(`server/undo.mjs`), Activity with the safety feed and run replay (`server/activity.mjs`), and Tasks (the to-do list, downloads, terminals). Ctrl+J.
+Not yet: dragging files into the panel, more than one browser tab, a terminal in the terminal (`kairos` says it is in the window).
 
 **A side panel like Claude Code's.** Tabs beside the chat: Changes, Browser, Files, Terminal, Background tasks. The browser tab lists the
 project's own apps with a play button, read from the project's `.claude/launch.json`, so apps set up for Claude Code appear in Kairos too.

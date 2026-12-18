@@ -87,7 +87,7 @@ export function createTodoRunner({ base, workspace, api = createApi({ base }), n
     };
     const asked = new Set();
     try {
-      await stream({ sessionId: chat.id, message, history, mode: job.mode, thinking: job.effort }, async frame => {
+      await stream({ sessionId: chat.id, message, history, mode: job.mode, thinking: job.effort, todo: true }, async frame => {
         applyFrame(reply, chat, frame);
         if (frame.type === 'agent-tool' && frame.tool?.id) {
           const t = reply.tools.find(x => x.id === frame.tool.id);

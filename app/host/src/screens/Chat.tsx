@@ -20,6 +20,7 @@ import { ArtifactPanel } from '../components/ArtifactPanel';
 import { LiveBrowserPanel } from '../components/LiveBrowserPanel';
 import { browserTabId, closeBrowserSession, useBrowserView } from '../lib/browser-view';
 import { PreviewResizeHandle } from '../components/PreviewResizeHandle';
+import { useSide } from '../lib/side';
 import { DEFAULT_PREVIEW_FRACTION, PREVIEW_SPLIT_KEY, previewWidth } from '../lib/preview-layout';
 import { ComposerControls } from '../components/ComposerControls';
 import { ChatPhotos } from '../components/ChatPhotos';
@@ -175,7 +176,9 @@ export function ChatScreen() {
     useEffect(() => { if (planRunId && planTabId && !session?.closedPreviews?.includes(planTabId)) setSelectedPreview(planTabId); }, [planRunId]);
     const browserView = useBrowserView(session?.id);
     const liveBrowserId = session ? browserTabId(session.id) : '';
-    const browserTab = browserView?.active ? [{ id: liveBrowserId, title: tr('Browser'), icon: 'computer' as const, controls: 'browser-content' }] : [];
+    // With the side panel open its Browser tab shows the page: the chat does not show it a second time.
+    const sideOpen = useSide().open;
+    const browserTab = browserView?.active && !sideOpen ? [{ id: liveBrowserId, title: tr('Browser'), icon: 'computer' as const, controls: 'browser-content' }] : [];
     const browserShown = browserTab.length > 0 && selectedPreview === liveBrowserId;
     const latestBrowserStepId = browserView?.active ? (browserView.steps.at(-1)?.id ?? 'active') : '';
     const seenBrowserStepRef = useRef<string>('');

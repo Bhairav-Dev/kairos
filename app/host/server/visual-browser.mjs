@@ -1145,6 +1145,45 @@ export function createVisualBrowserManager({
       return { snapshot: snap, text: report(sess, snap, { scrolled: true }) };
     },
 
+    /**
+     * The person's own hands on the same page as the agent (the side panel's Browser): typing an address, going back, clicking, scrolling, typing.
+     * Sign-ins made here are the agent's too, which is the point. Addresses go through the same check as the agent's.
+     */
+    async person(sessionId, action = {}, { workspacePath = null } = {}) {
+      const sess = await ensureSession(sessionId), cdp = sess.cdp, kind = String(action.kind ?? '');
+      const point = v => Math.max(0, Math.min(4000, Math.round(Number(v) || 0))), mods = Math.max(0, Math.min(15, Number(action.modifiers) || 0));
+      if (kind === 'open') {
+        const typed = String(action.url ?? '').trim();
+        if (!typed) throw new Error('Type an address.');
+        const words = !/^[a-z][a-z0-9+.-]*:/i.test(typed) && (/\s/.test(typed) || !/\.[a-z]{2,}(?:[/:?#]|$)|^localhost(?::|$)/i.test(typed));
+        const target = validateBrowserTarget(words ? `https://duckduckgo.com/?q=${encodeURIComponent(typed)}` : /^localhost/i.test(typed) ? `http://${typed}` : typed, { hostPort: typeof hostPort === 'function' ? hostPort() : hostPort, forbiddenPorts: typeof forbiddenPorts === 'function' ? forbiddenPorts() : forbiddenPorts, workspacePath });
+        sess.isLocalStage = false; sess.stageHtml = null; addStep(sess, 'person', `You opened ${target.displayUrl}`);
+        await navigate(sess, target.url); await waitForLoad(sess, 9000);
+      } else if (kind === 'back' || kind === 'forward') {
+        const h = await cdp.send('Page.getNavigationHistory'), to = h.entries[h.currentIndex + (kind === 'back' ? -1 : 1)];
+        if (to) { await cdp.send('Page.navigateToHistoryEntry', { entryId: to.id }); await waitForLoad(sess, 9000); }
+      } else if (kind === 'reload') { await cdp.send('Page.reload', {}); await waitForLoad(sess, 9000); }
+      else if (kind === 'mouse') {
+        const type = { down: 'mousePressed', up: 'mouseReleased', move: 'mouseMoved' }[action.type];
+        if (!type) throw new Error('Unknown mouse event.');
+        await cdp.send('Input.dispatchMouseEvent', { type, x: point(action.x), y: point(action.y), button: type === 'mouseMoved' ? 'none' : ['left', 'middle', 'right'][action.button] ?? 'left', clickCount: type === 'mouseMoved' ? 0 : Math.max(1, Math.min(3, Number(action.clicks) || 1)), modifiers: mods });
+      } else if (kind === 'wheel') await cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: point(action.x), y: point(action.y), deltaX: Math.max(-4000, Math.min(4000, Number(action.dx) || 0)), deltaY: Math.max(-4000, Math.min(4000, Number(action.dy) || 0)), modifiers: mods });
+      else if (kind === 'key') {
+        const key = String(action.key ?? '').slice(0, 32), code = String(action.code ?? '').slice(0, 32), vk = Math.max(0, Math.min(255, Number(action.keyCode) || 0)), printable = key.length === 1 && !(mods & 2) && !(mods & 4);
+        await cdp.send('Input.dispatchKeyEvent', { type: printable ? 'keyDown' : 'rawKeyDown', key, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers: mods, ...(printable ? { text: key, unmodifiedText: key } : key === 'Enter' ? { text: '\r' } : {}) });
+        await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers: mods });
+      } else if (kind === 'text') await cdp.send('Input.insertText', { text: String(action.text ?? '').slice(0, 20_000) });
+      else if (kind === 'size') {
+        // The page as wide as the panel shows it ("fit"), or the usual desktop size: the agent reads the same page either way.
+        const w = Math.max(320, Math.min(1920, Math.round(Number(action.width) || 1280))), h = Math.max(320, Math.min(1600, Math.round(Number(action.height) || 800)));
+        sess.viewport = { width: w, height: h, preset: action.fit ? 'custom' : 'desktop' };
+        await cdp.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: w < 600 }); await sleep(150); await captureFrame(sess);
+      } else if (kind !== 'watch') throw new Error('Unknown browser action.');
+      if (['open', 'back', 'forward', 'reload'].includes(kind)) { await takeSnapshot(sess); }
+      else { await ensureScreencast(sess); if (kind === 'watch' && !sess.frame) await captureFrame(sess); emit(sess, kind === 'watch'); }
+      return publicView(sess, kind === 'watch');
+    },
+
     async setViewport(sessionId, { preset = 'desktop', width, height }) {
       const sess = await ensureSession(sessionId);
       const base = VIEWPORT_PRESETS[preset] ?? VIEWPORT_PRESETS.desktop;

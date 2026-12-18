@@ -54,6 +54,36 @@ kairos downloads                         how far downloads are; pause, resume, c
 - The folders of Ollama and LM Studio are left out. A drive that does not answer shows its models as away and slows nothing down.
 - A search sends only the words you typed.
 
+## Changes, activity and apps
+
+The side panel of the window (Ctrl+J: Browser, Terminal, Files, Changes, Activity, Tasks) has these in the terminal too, for the folder you are in:
+
+```text
+kairos changes                      what the agent changed here, turn by turn      kairos changes 2      its diff
+kairos changes undo 2 [FILE…]       take a turn back (an undo point of now is kept first, so this can be undone too)
+kairos activity [--refused|--asked] what the agent did, asked and was refused       kairos activity run 1   one run, step by step
+kairos apps · start NAME · stop NAME · log NAME     the project's apps from .claude/launch.json
+```
+
+- Before the agent may change files (ask or auto mode) Kairos keeps an **undo point** of the folder, in a store of its own: any folder, git or not, and the
+  project's own repository is never touched. Left out: what .gitignore names, node_modules and the like, model weights, files over 40 MB, repositories
+  inside the folder; a drive, a home folder or Documents get no points. A turn that changed nothing leaves none behind. 120 points and 30 days are kept.
+- Every turn is recorded with its steps, who said yes or no, and what the browser showed; 150 runs and 60 days of the feed are kept.
+- The browser and the terminal of the panel are in the window only. The agent uses the same browser, so a sign-in you make there is its too.
+
+## Vault
+
+Keys and passwords the agent may use by name, without ever seeing them:
+
+```text
+kairos vault                                    the secrets: names, sites, how often used (never a value)
+kairos vault add NAME SITE [SITE…] [--note TEXT]   asks for the value without showing it
+kairos vault sites NAME SITE [SITE…]            kairos vault rm NAME
+```
+
+- A secret works only on the sites you name. The agent fills it into a page field or sends it in a web request; what comes back is cleaned of it.
+- The vault is a file in Kairos's data, sealed with a key that Windows keeps for your user only. Nothing, the window included, shows a value again.
+
 ## Engine tools
 
 Strata's Terminal tools, with Kairos's folders: `kairos models list`, `doctor`, `monitor`, `status`, `logs`, `launch`, `tune`,
