@@ -27,6 +27,6 @@ Kairos uses [Semantic Versioning](https://semver.org) on a line of its own, sepa
 - Kairos releases are tagged `kairos-vX.Y.Z`. The plain `vX.Y.Z` tags in the repository are Strata's.
 - Each release names the Strata version it is based on.
 
-The app's own version strings still read 0.2.33 for now, on purpose. The rules, and why the strings wait, are in
+`kairos --version` and, after the next desktop build, the window show the Kairos version (0.3.0). The rules are in
 [`docs/VERSIONING.md`](https://github.com/Bhairav-Dev/kairos/blob/main/docs/VERSIONING.md).
 What changed in each version: [`CHANGELOG.md`](https://github.com/Bhairav-Dev/kairos/blob/main/CHANGELOG.md).

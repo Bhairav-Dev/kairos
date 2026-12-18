@@ -213,8 +213,8 @@ the newer chat's folder).
 
 **Decided on 2026-12-18: documentation and versions.** The GitHub wiki is published from `docs/wiki` (Diátaxis: a tutorial, how-to guides,
 reference, explanation), and every change keeps it, `CHANGELOG.md` and the other docs current (AGENTS.md). Kairos has its own version line:
-the first release is 0.3.0, tagged `kairos-v0.3.0`, based on Strata 0.2.33 (docs/VERSIONING.md). Not yet: the app's own version strings
-(still 0.2.33) until it is checked how the updater compares them.
+the first release is 0.3.0, tagged `kairos-v0.3.0`, based on Strata 0.2.33 (docs/VERSIONING.md). The app's own version strings were checked
+against the updater and set to 0.3.0 on 2026-12-18.
 
 **Measured and built on 2026-12-18: conversations at once.** Two chats share the one model slot: the engine answers them strictly in turn at full
 speed (about 38 to 45 tokens a second), so each waiting chat waits about one answer (one chat 6.8 s; two 7.1 and 11.2 s; three 6, 10 and 14.2 s).

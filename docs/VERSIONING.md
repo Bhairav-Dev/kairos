@@ -21,21 +21,21 @@ version it is based on.
 Every release's notes and its changelog entry say which Strata version it is based on. Kairos 0.3.0 is based on **Strata 0.2.33**.
 Strata's changes come in deliberately, through `dev` → `staging` → `main` ([FORK-PLAN.md](FORK-PLAN.md)), never by an automatic update.
 
-## The app's own version strings still read 0.2.33
+## The app's own version strings
 
-These still say `0.2.33`, Strata's version:
+The app's version is in these files, and they must agree (a test checks it, `tests/qa1-storage.test.mjs`):
 
-- `app/host/package.json`
+- `app/desktop/src-tauri/Cargo.toml` (and its entry in `Cargo.lock`): the shell reports it to the host
+  (`app/host/server/app-version.mjs`); Tauri uses it for the installer and file names.
 - `app/desktop/package.json`
-- `app/desktop/src-tauri/Cargo.toml`
+- `app/host/package.json` (and `package-lock.json`): `kairos --version` prints it.
 
 (`app/desktop/src-tauri/tauri.conf.json` sets no version of its own.)
 
-They are **left as they are on purpose** until it is checked how the app's updater and the engine tools compare versions.
-The shell reports the version in `Cargo.toml` to the host (`app/host/server/app-version.mjs`), Tauri uses it for the installer, file
-names and its updater, and `kairos --version` prints the one in `app/host/package.json`. Changing them to 0.3.0 without checking
-could make the app think it is newer or older than it is. Until that is checked, the window and `kairos --version` show 0.2.33; the
-Kairos version is the one in the release tag and in [CHANGELOG.md](../CHANGELOG.md).
+**Checked on 2026-12-18, and set to 0.3.0.** The app's version is used only to say whether an app release in the update feed is
+newer. Kairos hides Strata's app updates anyway (`server/updates.mjs`), and with 0.3.0 a Strata 0.2.x release counts as older,
+never as an update. Engine and model updates do not look at the app's version. The window shows the version the shell was built
+with, so it changes after the next desktop build (`scripts/build-desktop.ps1`).
 
 ## Making a release
 

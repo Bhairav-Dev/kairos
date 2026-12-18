@@ -56,6 +56,8 @@ test('Cargo.toml, tauri.conf.json and the desktop package agree on the app versi
   const root = new URL('../../desktop/', import.meta.url);
   const cargo = /^version\s*=\s*"([^"]+)"/m.exec(await readFile(new URL('src-tauri/Cargo.toml', root), 'utf8'))[1];
   const pkg = JSON.parse(await readFile(new URL('package.json', root), 'utf8')).version;
+  const host = JSON.parse(await readFile(new URL('../host/package.json', root), 'utf8')).version;
   assert.equal(cargo, pkg);
-  assert.equal(cargo, '0.2.33');
+  assert.equal(host, cargo, 'kairos --version reads the host package: the same version');
+  assert.equal(cargo, '0.3.0', 'Kairos\'s own version line (docs/VERSIONING.md)');
 });

@@ -52,6 +52,7 @@ Guides for each feature: the [wiki](https://github.com/Bhairav-Dev/kairos/wiki).
 ### Changed
 
 - Based on **Strata 0.2.33** (brought in from Strata on purpose, not by an automatic update).
+- The app's own version is **0.3.0** (`kairos --version`, and the window after the next desktop build), on Kairos's own version line.
 - Kairos keeps its download list, records and running engines in a folder of its own instead of the installed Strata's.
 - A message that waits behind another chat's answer now says so, instead of "Reading your message…" for minutes.
 
