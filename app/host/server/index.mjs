@@ -26,6 +26,7 @@ import { createProjectApps } from './project-apps.mjs';
 import { createTerminals, loadPty } from './terminals.mjs';
 import { createSideRoutes } from './side-routes.mjs';
 import { createVoiceSetup } from './voice-setup.mjs';
+import { createOnlineHelpers, normalizeHelpers } from './helpers-online.mjs';
 import { createVoiceEngine, VOICE_DEFAULTS } from './voice-engine.mjs';
 import { createVoiceRoutes } from './voice-routes.mjs';
 import { createVault, runVaultTool } from './vault.mjs';
@@ -226,7 +227,16 @@ const native=createNativeControl({control,beforeUpdate:()=>agent.prepareForUpdat
    pinned component (STRATA_HARNESS_DIR), not part of this host, so its absence is a visible capability
    state and the chat falls back to the direct path with a notice, never silently to another model. */
 // What the person chose in Settings -> Tools (tool groups, web search service and key, the browser, their own tools).
-const llmProxy = createLlmProxy({ targetOf: key => agent.llmTarget(key), samplingNow: () => samplingFromExpert(store.get().expert), onMarker: marker => agent.noteToolMarker(marker) });
+// Helpers (helpers-online.mjs): Off, This computer, or Online on one chosen model with spending limits. Off is the Tools group "helpers" switched off.
+const helperJobs = new Map();   // chatId → when its turn started: what "this job" means for the per-job limit
+let lastHelperJob = null;      // helpers often answer after the turn that started them ended: they still count for that job
+const helperSettings = () => { const saved = normalizeHelpers(store.get().helpers ?? {}); return { ...saved, mode: agentTools.profileView().off.has('helpers') ? 'off' : saved.mode === 'online' ? 'online' : 'local' }; };
+const onlineHelpers = createOnlineHelpers({
+  settings: helperSettings, connections: () => modelProviders.withSecrets(), jobs: () => helperJobs.size ? [...helperJobs].map(([id, since]) => ({ id, since })) : lastHelperJob ? [lastHelperJob] : [],
+  ledgerFile: join(store.DATA_DIR, 'helpers-spend.jsonl'),
+  notify: (what, connection) => hub.send('helpers', { what, connection: connection?.name ?? null }),
+});
+const llmProxy = createLlmProxy({ targetOf: key => agent.llmTarget(key), samplingNow: () => samplingFromExpert(store.get().expert), onMarker: marker => agent.noteToolMarker(marker), metered: onlineHelpers });
 // Helper assistants work on parts of a task at the same time. One model on one graphics card answers one at a time, and their tools are 2,100 tokens the model reads first:
 // they are off until the person turns them on in Settings -> Tools.
 const agentTools = createAgentTools({ defaultOff: ['helpers'], read: () => store.get().agentTools, write: value => store.update({ agentTools: value }), dataDir: store.DATA_DIR, browser: () => ({ ...findBrowser(), cli: findPlaywrightMcp(agent.harnessDir()) }) });
@@ -336,6 +346,7 @@ const agent = createAgentBridge({
   onGoal: (chatId, goal) => hub.send('goal', { chatId, goal }),
   // The person's Response settings (thinking budget, Expert sampling) reach the agent's model through this host's own forwarding endpoint.
   proxyBase: `http://127.0.0.1:${PORT}/api/internal/agent-llm`,
+  helpers: () => helperSettings(),
   expertSampling: () => samplingFromExpert(store.get().expert),
   // How far a local engine has got (the 2 s /metrics poll), for the agent's stall watchdog: it moves while a long prompt is read.
   engineQueued: instanceId => Number(native.readyInstances().find(i => i.id === instanceId)?.metrics?.live?.queued) || 0,
@@ -798,6 +809,8 @@ async function runAgentTurn({ res, controller, chatId, body, message, workspaceI
     if (!res.writableEnded && !res.destroyed) res.write(`${JSON.stringify(frame)}\n`);
   };
   const cwd = chatFolders.get(chatId) ?? (workspaceId ? workspaces.find(w => w.id === workspaceId)?.path : null) ?? WORKSPACE;
+  // A turn that only takes a helper's answer (wake) goes on the same job; a new message from the person starts a new one.
+  helperJobs.set(chatId, body.wake === true && lastHelperJob?.id === chatId ? lastHelperJob.since : new Date().toISOString()); lastHelperJob = { id: chatId, since: helperJobs.get(chatId) };
   syncAgentSkills(workspaceId || 'root');
   const rawUserMessage = message;
   let choice, instance = null;
@@ -821,6 +834,7 @@ async function runAgentTurn({ res, controller, chatId, body, message, workspaceI
   // A picture of the folder before the agent may change it (undo.mjs). Looking only, or no tools at all: nothing to take back.
   if (!['plan', 'chat'].includes(turnMode) && !/^\/(compact|goal\s*$)/i.test(message.trim())) point = await Promise.race([undo.before(cwd, { chatId, title: String(message).replace(/\s+/g, ' ').slice(0, 120), mode: turnMode, run: runId }), new Promise(r => setTimeout(r, 30_000, { why: 'The folder took too long to picture.' }))]).catch(() => null);
   const settle = (tokensOut, error) => {
+    helperJobs.delete(chatId);
     if (entry) serving.finish(entry.id, { tokensOut, durationMs: Date.now() - started, ...(error ? { error } : {}) });
     void (async () => {
       const after = point?.id ? await undo.after(cwd, point.id).catch(() => null) : null;
@@ -1784,6 +1798,29 @@ async function api(req, res, path, method, url) {
       if (name && method === 'DELETE') return json(res, 200, vault.remove(name));
       return error(res, 405, 'Method not allowed.');
     } catch (e) { return error(res, e.status ?? 500, e.message); }
+  }
+  // --- helpers: Off, This computer, Online ---------------------------------
+  if (path === '/api/helpers' || path.startsWith('/api/helpers/')) {
+    if (!req.headers['x-strata-client']) return error(res, 403, 'Not allowed.');
+    const helpersView = () => ({ ...onlineHelpers.status(), connections: modelProviders.withSecrets().map(c => ({ id: c.id, name: c.name, baseUrl: c.baseUrl, models: c.models.map(m => ({ id: m.id, name: m.name || m.id })) })) });
+    try {
+      if (path === '/api/helpers' && method === 'GET') return json(res, 200, helpersView());
+      if (path === '/api/helpers' && method === 'PATCH') {
+        const b = await readBody(req);
+        const next = normalizeHelpers(b, normalizeHelpers(store.get().helpers ?? {}));
+        if (next.mode === 'online') {
+          const c = modelProviders.withSecrets().find(x => x.id === next.connectionId);
+          if (!c) return error(res, 400, 'Choose a connection for online helpers first (Settings > Models adds OpenRouter or Experiential Labs).');
+          if (!c.models.some(m => m.id === next.modelId)) return error(res, 400, `Choose one of ${c.name}'s models.`);
+        }
+        store.update({ helpers: { ...next, mode: next.mode === 'off' ? (normalizeHelpers(store.get().helpers ?? {}).mode) : next.mode } });
+        if (b.mode !== undefined) agentTools.update({ groups: { helpers: next.mode !== 'off' } });
+        if (next.mode === 'online') await onlineHelpers.checkNet(true);
+        hub.send('helpers', { what: 'settings' });
+        return json(res, 200, helpersView());
+      }
+      if (path === '/api/helpers/check' && method === 'POST') { await onlineHelpers.checkNet(true); return json(res, 200, helpersView()); }
+    } catch (e) { return error(res, e.status ?? 400, e.message); }
   }
   // --- the voice ----------------------------------------------------------
   if (path === '/api/voice' || path.startsWith('/api/voice/')) {

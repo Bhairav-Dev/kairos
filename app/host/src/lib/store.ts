@@ -1158,6 +1158,14 @@ function applyEvent(e: StreamEvent) {
     case 'library':
       window.dispatchEvent(new Event('strata:library'));
       break;
+    case 'helpers': {
+      // Online helpers lost or found the internet (helpers-online.mjs): said once, the job goes on here.
+      window.dispatchEvent(new Event('strata:helpers'));
+      const what = (data as { what?: string; connection?: string | null })?.what, name = (data as { connection?: string | null })?.connection ?? 'the connection';
+      if (what === 'offline') pushToast('warn', say('Online helpers are off'), say('There is no internet connection to {0}. The job goes on, on this computer.', [name]));
+      else if (what === 'back') pushToast('info', say('Online helpers are back'), say('{0} answers again.', [name]));
+      break;
+    }
     case 'todo': {
       // The to-do list changed. A job that steps aside for a yes, and the end of the list, are said out loud.
       window.dispatchEvent(new Event('strata:todo'));

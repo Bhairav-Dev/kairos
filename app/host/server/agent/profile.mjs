@@ -341,7 +341,9 @@ function hasEnabledSkills(skillsDir) {
   }
 }
 
-export function buildProfile({ local = [], connections = [], gate = true, tools = NO_TOOLS_SETTINGS, skillsDir = null, agentsHome = kairosAgentsHome(), proxyBase = null, searchMock = null, defaultLocalId = null, workingMemory = false, contextOptimizer = null, visualBrowser = null, cognitiveMemory = null }) {
+export function buildProfile({ local = [], connections = [], gate = true, tools = NO_TOOLS_SETTINGS, skillsDir = null, agentsHome = kairosAgentsHome(), proxyBase = null, searchMock = null, defaultLocalId = null, workingMemory = false, contextOptimizer = null, visualBrowser = null, cognitiveMemory = null, helpers = null }) {
+  // The Helpers switch (helpers-online.mjs): Off leaves the helper tools out altogether.
+  if (helpers?.mode === 'off' && !tools.off.has('helpers')) tools = { ...tools, off: new Set([...tools.off, 'helpers']) };
   const providers = {};
   const env = {};
   const routes = [];
@@ -521,7 +523,23 @@ export function buildProfile({ local = [], connections = [], gate = true, tools 
     : [{ id: 'web', config: { searchProvider: keyed ?? DDG_PROVIDER_ID, fetchProvider: 'http' } }, { id: 'web-search-deepseek', disabled: true },
       { insert: [{ id: 'strata-web-search', name: SEARCH_PLUGIN, config: { provider: keyed ?? 'duckduckgo', keyEnv: 'STRATA_SEARCH_KEY', ...(searchMock ? { mock: searchMock } : {}) } }] }];
   /** The models a helper agent may be started on: the table the model-choice plugin and the Harness's allow-list are written from. */
-  const subagentRoutes = routes.map(r => ({ provider: r.route, model: r.modelId, name: r.name, connection: r.connectionName, local: r.kind === 'local' }));
+  let subagentRoutes = routes.map(r => ({ provider: r.route, model: r.modelId, name: r.name, connection: r.connectionName, local: r.kind === 'local' }));
+  // The Helpers switch: This computer keeps helpers on the local models; Online adds the one chosen online model, reached through this host
+  // (the `~h` route) so Kairos checks the internet and the spending limits before every request and counts what each one cost.
+  let helperDefault = null;
+  if (helpers?.mode === 'off') subagentRoutes = [];
+  if (helpers?.mode === 'local' || helpers?.mode === 'online') subagentRoutes = subagentRoutes.filter(r => r.local);
+  if (helpers?.mode === 'online' && proxyBase) {
+    const r = routes.find(x => x.kind === 'api' && x.connectionId === helpers.connectionId && x.modelId === helpers.modelId);
+    if (r && providers[r.route]) {
+      const key = `${r.route}~h`, name = `${r.name} (online helper)`;
+      providers[key] = { ...providers[r.route], displayName: `${providers[r.route].displayName} (online helper)`, baseURL: `${proxyBase}/${key}/v1`,
+        models: providers[r.route].models.filter(m => m.id === r.modelId) };
+      shapeTargets[key] = providers[r.route].baseURL;
+      helperDefault = { provider: key, model: r.modelId, name };
+      subagentRoutes.push({ provider: key, model: r.modelId, name, connection: r.connectionName, local: false, online: true });
+    }
+  }
   const entries = [
     ...(defaultRoute ? [{ id: 'agent-default-model', name: '@deepseek-ai/dsh-agent-default-model', config: { provider: defaultRoute.route, model: defaultRoute.modelId } }] : []),
     { id: 'llm-pi-ai', name: '@deepseek-ai/dsh-llm-pi-ai', config: { providers } },
@@ -540,7 +558,7 @@ export function buildProfile({ local = [], connections = [], gate = true, tools 
     ...(!tools.off.has('questions') ? [{ insert: [{ id: 'strata-questions', name: QUESTIONS_PLUGIN, config: {} }] }] : []),
     // Helper agents on a model the person names: every model the app can reach is allowed, and the plugin makes the choice forgiving (plugins/strata-models.mjs).
     ...(subagentRoutes.length ? [{ id: 'subagent-model-selection-settings', config: { enabled: true, allowedModels: subagentRoutes.map(r => ({ provider: r.provider, model: r.model })) } }] : []),
-    ...(subagentRoutes.length ? [{ insert: [{ id: 'strata-models', name: MODELS_PLUGIN, config: { routes: subagentRoutes } }] }] : []),
+    ...(subagentRoutes.length ? [{ insert: [{ id: 'strata-models', name: MODELS_PLUGIN, config: { routes: subagentRoutes, ...(helperDefault ? { helperDefault } : {}) } }] }] : []),
     ...(mcp.length || ownRows.length ? [{ insert: [...mcp, ...ownRows] }] : []),
     ...webRows,
     // The reminder tools would be a second scheduler beside the app's Tasks. The tool groups the person switched off in Settings -> Tools are left out.

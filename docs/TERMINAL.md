@@ -84,6 +84,26 @@ kairos vault sites NAME SITE [SITE…]            kairos vault rm NAME
 - A secret works only on the sites you name. The agent fills it into a page field or sends it in a web request; what comes back is cleaned of it.
 - The vault is a file in Kairos's data, sealed with a key that Windows keeps for your user only. Nothing, the window included, shows a value again.
 
+## Helpers
+
+Helpers work on parts of a job at the same time. One switch (Settings > General > Helpers in the window):
+
+```text
+kairos helpers                         the switch, the online model, the limits, what was spent today
+kairos helpers off | local             no helpers · helpers on this computer's model
+kairos helpers online CONNECTION MODEL helpers on one online model (kairos helpers models lists them)
+kairos helpers limit JOB DAY           dollars per job and per day (0: no limit)
+kairos helpers price IN [OUT]          dollars per million tokens, for a provider that does not report the cost
+kairos helpers spent · check           the last requests and their cost · is the online model reachable
+```
+
+- The local model stays in charge. With Online on, a helper started without a model name runs on the online one.
+- Before every online request Kairos checks the internet and the limits; a request over a limit, or without a connection, is not sent, and the helper
+  answers with the reason so the agent does that part itself. The limit stops the next request: one already running finishes.
+- OpenRouter reports what each answer cost. For other providers set the price, or online helpers stay refused while limits are on.
+- What leaves the computer: the task the agent writes for the helper, and whatever the helper reads with its tools (files, command output), since
+  helpers have the agent's tools under the chat's mode. It does not see the chat itself. Vault secrets never go: the vault tools only give names.
+
 ## Voice
 
 Talk with Kairos like with a person. In the window: the **Talk** button beside the message box. In the terminal:

@@ -50,6 +50,16 @@ side by side. Today: both can be added as a connection, and a helper runs on a c
 - a limit on money for each job and each day, kept by Kairos, as well as the limit on the key itself.
 - Experiential Labs stores prompts by default; not storing them needs its paid plan (Pro). Ask for routes that do not train on the data.
 
+**Built on 2026-12-17** (`server/helpers-online.mjs`, Settings > General > Helpers, `kairos helpers`): the switch (Off leaves the helper tools out; This
+computer keeps helpers on local models; Online adds one chosen model and makes it the helpers' default). Online helpers' requests go through this host
+(a `~h` route of the profile, forwarded by llm-shape.mjs): before each one the connection's address is checked (no answer: refused, said once in the
+window, the agent does the part itself) and the per-job and per-day limits in dollars; after each one its cost is written down (OpenRouter's reported
+cost, or the tokens times prices the person sets; a model with neither is refused while limits are on). A refused request comes back as the helper's
+own short answer with the reason, so the agent can say why. Tested with the real local model and a stand-in provider on this computer (no key, no money):
+a helper ran and was metered, then was refused by the day's limit and by "no internet", and the agent finished the work itself each time.
+Not yet: showing what leaves the computer before the first time in a chat (Settings says it in one line: the task and whatever the helper reads with
+its tools), limiting which files a helper may read, a price list fetched from OpenRouter.
+
 **Built on 2026-12-17: the side panel** (`src/app/SidePanel.tsx`, `server/side-routes.mjs`): Browser in the person's hands (the agent's own, so sign-ins are shared;
 fits the panel or desktop size), the project's apps from .claude/launch.json with a play button, real terminals (node-pty, xterm.js), Files, Changes with undo points
 (`server/undo.mjs`), Activity with the safety feed and run replay (`server/activity.mjs`), and Tasks (the to-do list, downloads, terminals). Ctrl+J.
