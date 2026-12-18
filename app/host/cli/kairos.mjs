@@ -13,6 +13,7 @@ import { todoCommand } from './todo.mjs';
 import { libraryCommand } from './library.mjs';
 import { sideCommand } from './side.mjs';
 import { vaultCommand } from './vault.mjs';
+import { talkCommand, voiceCommand, VOICE_HELP } from './talk.mjs';
 
 const HOST_DIR = resolve(import.meta.dirname, '..');
 /** Commands of the engine tools (Strata's Terminal). `code` is left out: it was never finished there, and plain `kairos` is the agent. */
@@ -42,6 +43,7 @@ ${p.bold('Engine tools')}
   kairos models list         installed models        kairos monitor    live speed and memory
   kairos library             your model folders, and Hugging Face (kairos library --help)
   kairos vault               secrets the agent uses by name, never sees
+  kairos talk                a spoken conversation (kairos voice: set it up, voices)
   kairos changes             what the agent changed here; undo a turn   kairos activity · kairos apps
   kairos doctor              check the engine        kairos launch     guided start
   kairos tools               all of them             kairos TOOL --help
@@ -115,7 +117,7 @@ export function createSession({ api, io, p, chat, mode = 'manual', effort = 'hig
     chat, mode, effort,
     get busy() { return abort !== null; },
     async stop() { if (abort) { try { await api.post('/api/chat/stop', { sessionId: session.chat.id }); } catch { abort?.abort(); } } },
-    async turn(text) {
+    async turn(text, { voice = false, onText = null } = {}) {
       const current = session.chat;
       const history = historyOf(current);
       if (current.defaultTitle) { current.title = text.replace(/\s+/g, ' ').slice(0, 60); current.defaultTitle = false; }
@@ -129,9 +131,9 @@ export function createSession({ api, io, p, chat, mode = 'manual', effort = 'hig
       const breakThought = () => { if (thinking) { io.status(''); thinking = false; } };
       abort = new AbortController();
       try {
-        await api.stream({ sessionId: current.id, message: text, history, mode: session.mode, thinking: session.effort }, async frame => {
+        await api.stream({ sessionId: current.id, message: text, history, mode: session.mode, thinking: session.effort, ...(voice ? { voice: true } : {}) }, async frame => {
           applyFrame(reply, current, frame);
-          if (frame.type === 'delta') { breakThought(); io.status(''); if (!spoke) { io.write('\n'); spoke = true; } out.push(frame.text ?? ''); }
+          if (frame.type === 'delta') { breakThought(); io.status(''); if (!spoke) { io.write('\n'); spoke = true; } out.push(frame.text ?? ''); onText?.(reply.content ?? '', false); }
           else if (frame.type === 'reasoning') { thinking = true; io.status(p.dim(`thinking… ${clean(reply.reasoning).replace(/\s+/g, ' ').slice(-70)}`)); }
           else if (frame.type === 'status' && frame.text && !spoke) io.status(p.dim(clean(frame.text)));
           else if (frame.type === 'notice') { io.status(''); io.write(p.dim(`  ${clean(frame.message ?? '')}`) + '\n'); }
@@ -165,6 +167,7 @@ export function createSession({ api, io, p, chat, mode = 'manual', effort = 'hig
           } else if (frame.type === 'error') { out.end(); io.status(''); io.write(`${p.red('✗')} ${clean(frame.message ?? 'The answer stopped.')}\n`); }
         }, abort.signal);
       } finally { abort = null; out.end(); io.status(''); }
+      onText?.(reply.content ?? '', true);
       for (const t of reply.tools ?? []) if (['proposed', 'running', 'approved'].includes(t.state)) t.state = 'error';
       current.messages.push(reply);
       await save(current);
@@ -207,8 +210,8 @@ async function main(argv) {
   if (argv[0] === 'tools') return engineTool(['--help']);
   if (argv[0] === 'code') throw new KairosError('Just run `kairos`: that is the agent.');
   if (ENGINE_COMMANDS.includes(argv[0])) return engineTool(argv);
-  const listing = argv[0] === 'chats' && argv.length === 1, todo = argv[0] === 'todo', library = argv[0] === 'library', side = ['changes', 'activity', 'apps'].includes(argv[0]), vaultWord = argv[0] === 'vault';
-  let options = parseArgs(listing || todo || library || side || vaultWord ? [] : argv);
+  const listing = argv[0] === 'chats' && argv.length === 1, todo = argv[0] === 'todo', library = argv[0] === 'library', side = ['changes', 'activity', 'apps'].includes(argv[0]), vaultWord = argv[0] === 'vault', voiceWord = argv[0] === 'voice', talkWord = argv[0] === 'talk';
+  let options = parseArgs(listing || todo || library || side || vaultWord || voiceWord || talkWord ? [] : argv);
   if (options.help) { console.log(HELP(p)); return 0; }
   if (options.version) { console.log(`Kairos ${JSON.parse(readFileSync(join(HOST_DIR, 'package.json'), 'utf8')).version}`); return 0; }
 
@@ -240,6 +243,10 @@ async function main(argv) {
   }
 
   if (vaultWord) return vaultCommand(argv.slice(1), { api, p });
+  if (voiceWord) {
+    const typed = text => new Promise(r => { const rl = readline.createInterface({ input: process.stdin, output: process.stdout }); rl.question(text, a => { rl.close(); r(a); }); });
+    return voiceCommand(argv.slice(1), { api, p, base: `http://127.0.0.1:${appPort()}`, ask: typed, status: io.status });
+  }
   if (side) {
     const typed = text => new Promise(r => { const rl = readline.createInterface({ input: process.stdin, output: process.stdout }); rl.question(text, a => { rl.close(); r(a); }); });
     return sideCommand(argv[0], argv.slice(1), { api, p, folder, ask: typed, interactive: terminal });
@@ -269,6 +276,14 @@ async function main(argv) {
   const effort = options.effort ?? chat?.preferences?.thinking ?? 'high';
   const fresh = async where => { const c = newChat({ folder: where, preferences: { mode, thinking: effort } }); await api.post('/api/chat/folder', { sessionId: c.id, path: where }); return c; };
   chat ??= await fresh(folder);
+
+  if (talkWord) {
+    if (argv.includes('--help') || argv.includes('-h')) { console.log(VOICE_HELP(p)); return 0; }
+    const typed = text => new Promise(r => { const rl = readline.createInterface({ input: process.stdin, output: process.stdout }); rl.question(text, a => { rl.close(); r(a); }); });
+    if (!await ensureModel(api, { ...io, ask: typed }, p, terminal)) return 1;
+    const session = createSession({ api, p, chat, mode, effort, interactive: terminal, io: { ...io, ask: typed } });
+    return talkCommand(argv.slice(1), { api, p, base: `http://127.0.0.1:${appPort()}`, session, io: { ...io, ask: typed } });
+  }
 
   if (!interactive) {
     let task = options.task.join(' ').trim();

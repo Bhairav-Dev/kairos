@@ -84,6 +84,31 @@ kairos vault sites NAME SITE [SITE…]            kairos vault rm NAME
 - A secret works only on the sites you name. The agent fills it into a page field or sends it in a web request; what comes back is cleaned of it.
 - The vault is a file in Kairos's data, sealed with a key that Windows keeps for your user only. Nothing, the window included, shows a value again.
 
+## Voice
+
+Talk with Kairos like with a person. In the window: the **Talk** button beside the message box. In the terminal:
+
+```text
+kairos voice                         what is set up, the voice and its settings
+kairos voice setup                   download it once (about 1.05 GB): stays on this computer, nothing you say leaves it
+kairos voice voices                  the voices · kairos voice set voice NAME | speed 0.8-1.3 | open SECONDS | replies on|off | thinking off|low|chat
+kairos voice say TEXT [--out F.wav]  say something
+kairos talk [--mic NAME] [--file F]  a spoken conversation in this folder's chat; Ctrl+C ends it
+```
+
+- **Starting:** say "Kairos" ("Kairos, how many orders came in?"). Its name alone gets a "Yes?".
+- **A conversation:** after it spoke or was spoken to, it stays open (30 s by default): no name needed for a follow-up.
+- **Not for it:** speech outside a conversation, and words to someone else ("Honey, …", "Sam, …") are shown as heard and not answered.
+- **Cutting in:** speak over it and its voice drops at once. New words for it: it stops and answers those. "Stop", "wait", "hold on" or any
+  single word: it stops and listens. "Mm-hm", "yeah" while it talks: it goes on.
+- **Its own voice:** the window opens the microphone with echo cancelling, and words that match what it is saying are left alone. The terminal has no
+  echo cancelling: use headphones there.
+- **Spoken answers** are short and plain (the message carries a note asking for that); code and tables stay in the chat and the voice says so.
+  Thinking before a spoken answer is Low by default (`thinking off` is fastest, `chat` uses the chat's own setting).
+- Parts, all checked against pinned checksums: sherpa-onnx (Apache-2.0), Silero VAD (MIT), NVIDIA Parakeet v3 speech to text (CC BY 4.0), Kokoro v1.0
+  voices (Apache-2.0). See notices/VOICE-MODELS.txt. The engine is loaded on first use (about 5 s) and let go after 10 minutes without use.
+- `kairos talk` needs ffmpeg and ffplay (winget install Gyan.FFmpeg). With several microphones it asks once and remembers (`--mic usb` picks by part of its name).
+
 ## Engine tools
 
 Strata's Terminal tools, with Kairos's folders: `kairos models list`, `doctor`, `monitor`, `status`, `logs`, `launch`, `tune`,

@@ -307,4 +307,7 @@
 <path d="M3.5 9.5C4.6 5.8 8 3 12 3C16.97 3 21 7.03 21 12C21 16.97 16.97 21 12 21C8.4 21 5.3 18.9 3.9 15.8M3.5 4.5V9.5H8.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path>
 <path d="M10.5 9.2V14.8L15 12L10.5 9.2Z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path>
   </symbol>
+  <symbol id="i-voice" viewBox="0 0 24 24" fill="none">
+    <path d="M4 10v4M8 7.5v9M12 4.5v15M16 7.5v9M20 10v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></path>
+  </symbol>
 </svg>

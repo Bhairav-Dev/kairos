@@ -25,6 +25,9 @@ import { createActivity } from './activity.mjs';
 import { createProjectApps } from './project-apps.mjs';
 import { createTerminals, loadPty } from './terminals.mjs';
 import { createSideRoutes } from './side-routes.mjs';
+import { createVoiceSetup } from './voice-setup.mjs';
+import { createVoiceEngine, VOICE_DEFAULTS } from './voice-engine.mjs';
+import { createVoiceRoutes } from './voice-routes.mjs';
 import { createVault, runVaultTool } from './vault.mjs';
 import { createAgentTaskRunner } from './agent/task-run.mjs';
 import { migrateSetup } from './setup.mjs';
@@ -852,7 +855,7 @@ async function runAgentTurn({ res, controller, chatId, body, message, workspaceI
     // "/compact" summarises the older messages of this chat now (it used to go to the model as text, which answered it as a question).
     const compactLine = /^\/compact\s*$/i.test(message.trim());
     if (typeof body.thinking === 'string' && body.thinking !== store.get().lastThinking) store.update({ lastThinking: body.thinking });   // the level the next load reads ahead for (warm-up.mjs)
-    const turnOptions = { chatId, message, workspacePath: cwd, choice, images, mode: typeof body.mode === 'string' ? body.mode : null, thinking: typeof body.thinking === 'string' ? body.thinking : null, thinkingBudget: Number.isFinite(body.thinkingBudget) ? body.thinkingBudget : 0, history: Array.isArray(body.history) ? body.history : [], onFrame: write, signal: controller.signal };
+    const turnOptions = { chatId, message, workspacePath: cwd, choice, images, mode: typeof body.mode === 'string' ? body.mode : null, thinking: typeof body.thinking === 'string' ? spokenThinking(body) : null, thinkingBudget: Number.isFinite(body.thinkingBudget) ? body.thinkingBudget : 0, history: Array.isArray(body.history) ? body.history : [], onFrame: write, signal: controller.signal, voice: body.voice === true };
     const result = typeof body.planId === 'string' && body.message === '/plan start' ? await agent.planGoal({ ...turnOptions, planId: body.planId })
       : compactLine ? await agent.compactCommand(turnOptions)
       : researchLine ? await agent.researchCommand({ ...turnOptions, line: researchLine[1] ?? '' })
@@ -865,6 +868,15 @@ async function runAgentTurn({ res, controller, chatId, body, message, workspaceI
     write({ type: 'error', message: plain.message, ...(plain.details ? { details: plain.details } : {}), code: plain.code });
     settle(null, plain.message);
   }
+}
+
+/** A spoken message thinks as the voice settings say (voice-engine.mjs): off, at most low (the default), or as the chat is set. */
+function spokenThinking(body) {
+  if (body.voice !== true) return body.thinking;
+  const wanted = voiceSettings().thinking;
+  if (wanted === 'off') return 'Off';
+  if (wanted === 'low' && /^(medium|high|max)$/i.test(body.thinking)) return 'Low';
+  return body.thinking;
 }
 
 /** The agent is not started on a local model whose window leaves it no room (agent/agent-window.mjs): the sentence for the chat, or null. */
@@ -1205,6 +1217,14 @@ const projectApps = createProjectApps({ changed: () => hub.send('side', { what: 
 const terminals = createTerminals({ pty: loadPty([resolve(HERE, '..', '..', 'harness'), process.env.STRATA_HARNESS_DIR, join(process.env.STRATA_COMPONENTS_DIR ?? '', 'harness')]), changed: () => hub.send('side', { what: 'terminals' }) });
 const sideRoutes = createSideRoutes({ root: chatId => chatRoot(chatId), undo, activity, apps: projectApps, terminals, workspaceOf: path => workspaces.find(w => resolve(w.path).toLowerCase() === resolve(String(path)).toLowerCase()) ?? null,
   browser: (chatId, action, folder) => visualBrowser.person(chatId, action, { workspacePath: folder }) });
+// The voice (voice-*.mjs): offline speech to text and text to speech, set up on first use.
+let voiceSent = 0, voiceLater = null;
+const voiceChanged = () => { const send = () => { voiceSent = Date.now(); voiceLater = null; hub.send('voice', voiceSetup.status()); }; if (Date.now() - voiceSent > 500) send(); else voiceLater ??= setTimeout(send, 500); };
+const voiceSetup = createVoiceSetup({ dir: join(process.env.STRATA_COMPONENTS_DIR ? process.env.STRATA_COMPONENTS_DIR : join(store.DATA_DIR, 'components'), 'voice'), changed: voiceChanged });
+const voiceSettings = () => ({ ...VOICE_DEFAULTS, ...(store.get().voice ?? {}) });
+const voiceEngine = createVoiceEngine({ setup: voiceSetup, settings: voiceSettings });
+const voiceRoute = createVoiceRoutes({ setup: voiceSetup, engine: voiceEngine, settings: voiceSettings, saveSettings: v => store.update({ voice: v }), changed: voiceChanged });
+const voiceSweep = setInterval(() => voiceEngine.sweep(), 30_000); voiceSweep.unref?.();
 // The secrets vault (vault.mjs): the agent uses a secret by name, only on its sites, and never sees it.
 const vault = createVault({ file: join(store.DATA_DIR, 'vault.json') });
 const todoTimer = setInterval(() => todo.tick(), 3000);
@@ -1764,6 +1784,12 @@ async function api(req, res, path, method, url) {
       if (name && method === 'DELETE') return json(res, 200, vault.remove(name));
       return error(res, 405, 'Method not allowed.');
     } catch (e) { return error(res, e.status ?? 500, e.message); }
+  }
+  // --- the voice ----------------------------------------------------------
+  if (path === '/api/voice' || path.startsWith('/api/voice/')) {
+    if (!req.headers['x-strata-client']) return error(res, 403, 'Not allowed.');
+    try { const answer = await voiceRoute(req, res, method, path, url.searchParams); if (answer === null) return; if (answer) return json(res, answer.status ?? 200, answer.body); }
+    catch (e) { if (res.headersSent) { res.end(); return; } return error(res, e.status ?? 500, e.message); }
   }
   // --- the side panel -----------------------------------------------------
   if (path.startsWith('/api/side/')) {
@@ -3253,7 +3279,7 @@ let stopping=false;
 const shutdown = async () => {
   if(stopping)return;stopping=true;
   clearInterval(housekeepingTimer);
-  clearInterval(taskTimer);tasks.close();clearInterval(todoTimer);todo.close();terminals.closeAll();void projectApps.closeAll();
+  clearInterval(taskTimer);tasks.close();clearInterval(todoTimer);todo.close();terminals.closeAll();void projectApps.closeAll();clearInterval(voiceSweep);voiceEngine.unload();
   const timeout=setTimeout(()=>process.exit(0),control?45000:10000);timeout.unref();   // stopping an engine through Control: drained (15 s), then ended; the shell's deadline is longer
   server.close();
   // #6661: drain any in-flight or queued chat saves to disk before tearing down sockets and exiting.

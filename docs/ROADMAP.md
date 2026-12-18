@@ -84,6 +84,15 @@ a model that is in use, files other than GGUF from Hugging Face.
   have names and shared parts of their own. Ollama keeps running the image and embedding models until Kairos takes those over.
 - A drive that is unplugged or does not answer must not slow the app: its models are shown as away.
 
+**Asked for and built on 2026-12-17: talking with Kairos.** Speak to it like a person; it knows when it is spoken to and when not, and can be
+interrupted (docs/TERMINAL.md, Voice). Offline: sherpa-onnx in a worker thread of the host, Silero VAD, NVIDIA Parakeet v3 int8 (speech to text,
+about 0.2-0.5 s for a sentence on this CPU), Kokoro v1.0 (voices, faster than real time). Kairos's own text-to-sounds (voice-words.mjs) replaces
+espeak-ng, which is GPL and which sherpa-onnx 2.x no longer ships. Whether speech is for it is decided by rules (its name, an open conversation,
+words to someone else, its own words echoed back), not by asking the model, so nothing waits on the model and the chat's cache is not disturbed.
+Freefall (github.com/walidboulanouar/freefall, MIT) was read first; its Windows client has no microphone yet, so nothing of it runs here.
+Not yet: telling voices apart (a voice print would let it ignore a TV or another person even mid-conversation), a wake word while the window is
+closed, echo cancelling in the terminal, and the model's own judgement for unclear cases.
+
 ## 2. Memory for years
 
 **Today** (`server/cognitive-memory.mjs`): on, but modest. It saves only when the model calls `memory_remember`, or after
