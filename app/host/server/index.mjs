@@ -32,6 +32,7 @@ import { createVoiceEngine, VOICE_DEFAULTS } from './voice-engine.mjs';
 import { createVoiceRoutes } from './voice-routes.mjs';
 import { createVault, runVaultTool } from './vault.mjs';
 import { ARTIFACT_TOOL_NAMES, createArtifactLibrary, runArtifactTool } from './artifact-library.mjs';
+import { SESSION_KEY as CHAT_SESSION_KEY } from './agent/plugins/strata-chat-tag.mjs';
 import { createMediaTools, inside as mediaInside, MEDIA_TOOL_NAMES, runMediaTool } from './media-tools.mjs';
 import { createAgentTaskRunner } from './agent/task-run.mjs';
 import { migrateSetup } from './setup.mjs';
@@ -1409,14 +1410,20 @@ async function api(req, res, path, method, url) {
       const supplied = String(req.headers.authorization ?? '').replace(/^Bearer\s+/i, '').trim();
       if (!sameSecret(supplied, visualBrowserToken)) return error(res, 401, 'Unauthorized visual browser call.');
       const body = await readBody(req);
-      const ctx = (body.sessionId && activeVisualTurns.get(body.sessionId))
+      // The calling chat, named by the chat tag (plugins/strata-chat-tag.mjs) and taken out before the tool sees its arguments.
+      const tagged = body.args && typeof body.args === 'object' ? body.args[CHAT_SESSION_KEY] : undefined;
+      if (body.args && typeof body.args === 'object') delete body.args[CHAT_SESSION_KEY];
+      const taggedChat = typeof tagged === 'string' && tagged ? agent.chatOfSession(tagged) : null;
+      // A helper can still be working after its chat's turn ended: then its chat's folder is used, and the mode, not known any more, is taken as Manual.
+      const ctx = (taggedChat && (activeVisualTurns.get(taggedChat) ?? { sessionId: taggedChat, workspacePath: chatRoot(taggedChat), mode: 'manual', history: [], vision: false }))
+        ?? (body.sessionId && activeVisualTurns.get(body.sessionId))
         ?? (latestVisualChatId && activeVisualTurns.get(latestVisualChatId))
         ?? { sessionId: body.sessionId || latestVisualChatId || 'default', workspacePath: WORKSPACE, mode: 'manual', history: [], vision: false };
       try {
         if (MEDIA_TOOL_NAMES.includes(body.name)) {
           // The tool server does not say which chat calls it. With one chat running that is the one; with several, the chat whose folder
           // holds the file named (a chat in the window and one in the terminal at the same time used to send the call to the newest chat).
-          const turns = [...activeVisualTurns.values()].map(t => ({ t, root: chatRoot(t.sessionId) }));
+          const turns = taggedChat ? [] : [...activeVisualTurns.values()].map(t => ({ t, root: chatRoot(t.sessionId) }));
           const holder = turns.length > 1 && typeof body.args?.path === 'string' ? turns.filter(c => { try { return existsSync(mediaInside(c.root, body.args.path)); } catch { return false; } }) : [];
           const use = holder.length === 1 ? holder[0] : { t: ctx, root: ctx.sessionId && ctx.sessionId !== 'default' ? chatRoot(ctx.sessionId) : ctx.workspacePath };
           return json(res, 200, { text: await runMediaTool(mediaTools, body.name, body.args ?? {}, { root: use.root, mode: use.t.mode }), frame: null, includeImage: false });

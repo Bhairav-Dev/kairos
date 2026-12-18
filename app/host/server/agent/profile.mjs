@@ -17,6 +17,12 @@
  * returned separately in `env` for the host to hand to the agent process; they are never written to
  * the profile file, a prompt, or a log.
  */
+import { VISUAL_BROWSER_TOOLS } from '../visual-browser-tools.mjs';
+import { VAULT_TOOLS } from '../vault.mjs';
+import { ARTIFACT_TOOLS } from '../artifact-library.mjs';
+import { MEDIA_TOOLS } from '../media-tools.mjs';
+/** The tools of Kairos's own tool server (agent/visual-browser-mcp.mjs), for the chat tag. */
+const OWN_SERVER_TOOLS = [...VISUAL_BROWSER_TOOLS, ...VAULT_TOOLS, ...ARTIFACT_TOOLS, ...MEDIA_TOOLS].map(t => t.name);
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -63,6 +69,7 @@ export const CONTEXT_PLUGIN = fileURLToPath(new URL('./plugins/strata-context.mj
 const WORKING_MEMORY_PLUGIN = fileURLToPath(new URL('./plugins/strata-working-memory.mjs', import.meta.url));
 const EDIT_RECOVERY_PLUGIN = fileURLToPath(new URL('./plugins/strata-edit-recovery.mjs', import.meta.url));
 export const MODELS_PLUGIN = fileURLToPath(new URL('./plugins/strata-models.mjs', import.meta.url));
+export const CHAT_TAG_PLUGIN = fileURLToPath(new URL('./plugins/strata-chat-tag.mjs', import.meta.url));
 const QUESTIONS_PLUGIN = fileURLToPath(new URL('./plugins/strata-questions.mjs', import.meta.url));
 export const SEARCH_PLUGIN = fileURLToPath(new URL('./plugins/strata-search.mjs', import.meta.url));
 /** The app's own tool server for the tools a person writes (instructions, commands). */
@@ -560,6 +567,8 @@ export function buildProfile({ local = [], connections = [], gate = true, tools 
     ...(subagentRoutes.length ? [{ id: 'subagent-model-selection-settings', config: { enabled: true, allowedModels: subagentRoutes.map(r => ({ provider: r.provider, model: r.model })) } }] : []),
     ...(subagentRoutes.length ? [{ insert: [{ id: 'strata-models', name: MODELS_PLUGIN, config: { routes: subagentRoutes, ...(helperDefault ? { helperDefault } : {}) } }] }] : []),
     ...(mcp.length || ownRows.length ? [{ insert: [...mcp, ...ownRows] }] : []),
+    // Kairos's own tool server serves every chat: each call says which chat it comes from (plugins/strata-chat-tag.mjs).
+    ...(visualBrowserRows.length ? [{ insert: [{ id: 'strata-chat-tag', name: CHAT_TAG_PLUGIN, config: { tools: OWN_SERVER_TOOLS } }] }] : []),
     ...webRows,
     // The reminder tools would be a second scheduler beside the app's Tasks. The tool groups the person switched off in Settings -> Tools are left out.
     { id: 'preset-standard', name: '@deepseek-ai/dsh-agent-preset', config: standardPreset({ off: tools.off, search: searchOn, skillsDir, agentsHome, compaction, compactionLimits, modelNames: subagentRoutes.length > 0, skillTool: process.env.STRATA_AGENT_ALL_TOOLS === '1' || hasEnabledSkills(skillsDir) }) },

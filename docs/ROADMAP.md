@@ -205,6 +205,12 @@ as MP3. ffmpeg does the work (found on PATH; Kairos does not ship it). Agent too
 result is a new file beside the original, inside the chat's folder. Tested with the real local model (a 300 px WebP copy and a GIF made through the tools)
 and in the window (a resized copy from the Files tab). Not yet: joining clips, text or a logo on a picture, batch edits of a folder, shipping ffmpeg.
 
+**Fixed on 2026-12-18: two chats at once.** Kairos's own tool server (browser, vault, artifacts, media) serves every chat, and the Harness does not tell
+it which chat calls. The host used to send every call to the chat that started last, so a chat in the terminal and one in the window could act in each
+other's folder or browser. Now each call carries its chat (`agent/plugins/strata-chat-tag.mjs` wraps those tools in place, before their first call;
+a helper's calls count for its chat). Tested with two chats at once, each with its own photo.png: each copy landed in its own folder (before: both in
+the newer chat's folder).
+
 ## Models (decided 2026-12-15)
 
 - **Everyday:** Qwen4-35B-A3B, the only open Qwen 4 model so far (Qwen4-Max is online only). Try its IQ3_XXS size (15.5 GB, 2.1 GB
