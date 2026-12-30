@@ -52,6 +52,6 @@ See [`docs/AGENT.md`](https://github.com/Bhairav-Dev/kairos/blob/main/docs/AGENT
 ## Building the engine yourself
 
 [`docs/BUILD.md`](https://github.com/Bhairav-Dev/kairos/blob/main/docs/BUILD.md) records how the Strata engine is built from source
-for a 6 GB GTX 1660 Ti, with the measured speeds. `scripts\build-fast-engine.ps1` builds it with two open Strata pull requests that
-make a GTX 16 card read prompts faster; on the test laptop reading went from 74-82 to 170-197 tokens a second, depending on length
-([`patches/README.md`](https://github.com/Bhairav-Dev/kairos/blob/main/patches/README.md)).
+for a 6 GB GTX 1660 Ti, with the measured speeds. `scripts\build-fast-engine.ps1` builds it with two open Strata pull requests and
+Kairos's own prompt kernels for cards without tensor cores; on the test laptop reading went from 74-82 to 567-579 tokens a second,
+depending on length ([`patches/README.md`](https://github.com/Bhairav-Dev/kairos/blob/main/patches/README.md)).

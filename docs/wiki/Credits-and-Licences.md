@@ -14,7 +14,8 @@ Kairos is an independent project. It is not affiliated with, endorsed by, or a p
 See [`NOTICE.md`](https://github.com/Bhairav-Dev/kairos/blob/main/NOTICE.md).
 
 The engine patches Kairos can build in (`patches/`) are two open pull requests on Strata, unchanged: #9974 by x7ai-Lab and #8738 by
-lucasezer and ibbobud.
+lucasezer and ibbobud; and Kairos's own prompt kernels (`kairos-1-fast-read-gtx16.diff`, MIT), whose weight decoding follows ggml's
+reference dequantizers (MIT).
 
 ## Parts Kairos uses
 

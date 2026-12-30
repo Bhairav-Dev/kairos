@@ -54,7 +54,9 @@ Guides for each feature: the [wiki](https://github.com/Bhairav-Dev/kairos/wiki).
 - **Conversations at once.** An optional limit (Settings > General, `kairos limit`): over it, a new conversation waits its turn and says
   so. No limit unless you set one.
 - **A faster engine build for GTX 16 cards.** `scripts/build-fast-engine.ps1` builds Strata's engine with two of Strata's open pull
-  requests; on a 6 GB GTX 1660 Ti, reading a prompt went from 74-82 to 170-197 tokens a second.
+  requests and Kairos's own prompt kernels for cards without tensor cores (an int8 path for every dense layer, IQ4_XS included, and FP32
+  prompt attention). On a 6 GB GTX 1660 Ti, reading a prompt went from 74-82 tokens a second to 567-579; writing stays at about 60
+  ([patches/README.md](patches/README.md)).
 - **Documentation:** the [wiki](https://github.com/Bhairav-Dev/kairos/wiki) (published from `docs/wiki`), this changelog,
   `docs/VERSIONING.md`, and rules for every agent working in the repository (`AGENTS.md`) to keep them current.
 
