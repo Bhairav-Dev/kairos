@@ -7830,3 +7830,6 @@ button.sent-quote__label { text-decoration: underline; text-underline-offset: 2p
 .chat-folder-pill:hover:not(:disabled) { background: var(--st-surface); border-color: var(--st-accent); color: var(--st-ink); }
 .chat-folder-pill:disabled { opacity: .6; cursor: default; }
 @media (prefers-reduced-motion: reduce) { .stage-card__pulse, .stage-card__dot, .chat-folder-pill { animation: none; transition: none; } }
+
+/* Kairos: the speed line under an answer (lib/speed-line.ts) - it may wrap in a narrow window, and its details are on hover */
+.st-msg__meta .speed-line { white-space: normal; cursor: help; font-variant-numeric: tabular-nums; }

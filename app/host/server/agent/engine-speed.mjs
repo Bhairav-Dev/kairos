@@ -12,18 +12,21 @@ export function sumEngineRequests(requests, { since, attempts = Infinity } = {})
     .filter(r => Number.isFinite(r?.time) && r.time * 1000 >= since - 1500)
     .sort((a, b) => a.time - b.time)
     .slice(-Math.max(1, attempts));
-  let tokens = 0, decodeMs = 0, promptRead = 0, promptMs = 0;
+  let tokens = 0, decodeMs = 0, promptRead = 0, promptMs = 0, reused = 0;
   for (const r of mine) {
     const made = Number.isFinite(r.engine_generated) ? r.engine_generated : r.output_tokens;
     if (!(made > 0) || !(r.decode_ms > 0)) continue;
     tokens += made; decodeMs += r.decode_ms;
     const read = Number.isFinite(r.prompt_read) ? r.prompt_read : (r.prompt_tokens ?? 0) - (r.reused ?? 0);
     if (read > 0 && r.prompt_ms > 0) { promptRead += read; promptMs += r.prompt_ms; }
+    if (Number.isFinite(r.reused) && r.reused > 0) reused += r.reused;   // prompt tokens the conversation cache had already
   }
   if (!(tokens > 0 && decodeMs > 0)) return null;
   return {
     tokens, decodeMs, tps: Number((tokens / (decodeMs / 1000)).toFixed(1)),
     promptTps: promptRead > 0 && promptMs > 0 ? Number((promptRead / (promptMs / 1000)).toFixed(1)) : null,
+    // Kairos (the speed line under an answer): how many prompt tokens were read new, in how long, and how many came from the cache
+    promptRead, promptMs: Math.round(promptMs), reused,
   };
 }
 

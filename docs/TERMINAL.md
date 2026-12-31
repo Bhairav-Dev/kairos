@@ -155,6 +155,12 @@ kairos limit none       no limit (the default)
 One model on one graphics card answers one request at a time: conversations working together take turns and each is slower. The same
 setting is in the window: Settings > General > Conversations at once.
 
+## The line after an answer
+
+After each answer `kairos` prints its time, tokens, reading and writing speed and how full the context is, for example
+`24.3s · 370 tokens · read 589 tok/s · write 59.7 tok/s · context 9%`. "read from cache" means every prompt token came from the
+conversation cache. The window shows the same under each answer.
+
 ## Graphics card power
 
 ```text

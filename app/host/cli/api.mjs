@@ -115,6 +115,7 @@ export function applyFrame(reply, chat, frame) {
     if (typeof frame.tokensOut === 'number') { reply.tokens = frame.tokensOut; chat.tokensOut += frame.tokensOut; }
     if (typeof frame.tokensIn === 'number') { reply.inputTokens = frame.tokensIn; chat.tokensIn += frame.tokensIn; }
     if (typeof frame.tps === 'number') reply.tps = frame.tps;
+    for (const k of ['promptTps', 'promptRead', 'promptMs', 'reused', 'ttftMs']) if (typeof frame[k] === 'number') reply[k] = frame[k];   // Kairos: the speed line
   }
 }
 
