@@ -7145,6 +7145,8 @@ textarea {
 .pc-meter__track { height: 10px; border-radius: var(--st-r-pill); background: var(--st-surface-2); border: 1px solid var(--st-line); overflow: hidden; }
 .pc-meter__track i { display: block; height: 100%; background: var(--st-accent); border-radius: var(--st-r-pill); }
 .pc-note { font-size: var(--st-fs-sm); color: var(--st-ink-soft); }
+/* Kairos: the card is held far below its own power limit (server/power-held.mjs) */
+.pc-card p.pc-power-held { margin: 0; padding: 8px 10px; border-radius: var(--st-r-md); background: var(--st-warn-tint); color: var(--st-warn-text); border: 1px solid var(--st-warn); }
 
 /* ---- approval card: calm, compact, one question ---- */
 .askcard { border: 1px solid var(--st-line); border-radius: var(--st-r-md); background: var(--st-surface); margin: 6px 0; }

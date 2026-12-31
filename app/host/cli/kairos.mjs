@@ -52,6 +52,7 @@ ${p.bold('Engine tools')}
   kairos artifacts           the library of kept pages and tables, with versions, and the dashboard
   kairos media FILE          image and video tools, no AI model: resize, crop, convert, trim, GIF, stills, sound
   kairos limit [N|none]      how many conversations may work at once (others wait their turn)
+  kairos power               the graphics card's power limit, and whether the computer holds it back
   kairos recall WORDS        search everything said in earlier chats (kairos memory: setup, status)
   kairos changes             what the agent changed here; undo a turn   kairos activity · kairos apps
   kairos doctor              check the engine        kairos launch     guided start
@@ -200,6 +201,22 @@ export async function limitCommand(argv, { api, p, print = t => console.log(t) }
   return 0;
 }
 
+/** `kairos power`: the graphics card's power limit now against its own, and the warning the window shows when the computer holds
+ *  it far below (server/power-held.mjs). The first ask starts the host's readings, so it asks again a moment later. */
+export async function powerCommand(argv, { api, p, print = t => console.log(t), wait = ms => new Promise(r => setTimeout(r, ms)) }) {
+  if (argv.length) throw new KairosError('kairos power  (no options)');
+  let hw = (await api.get('/api/monitor')).hardware ?? {};
+  if (!(hw.gpus ?? []).some(g => typeof g.powerLimitW === 'number')) { await wait(2500); hw = (await api.get('/api/monitor')).hardware ?? {}; }
+  const cards = (hw.gpus ?? []).filter(g => typeof g.powerLimitW === 'number' || typeof g.powerDefaultW === 'number');
+  if (!cards.length) { print('No graphics card reports its power limit here (NVIDIA cards do, through nvidia-smi).'); return 0; }
+  for (const g of cards) {
+    const now = typeof g.powerLimitW === 'number' ? `${Math.round(g.powerLimitW)} W` : 'unknown', own = typeof g.powerDefaultW === 'number' ? `${Math.round(g.powerDefaultW)} W` : 'unknown';
+    print(`${p.bold('Graphics card power:')} ${now} allowed now, ${own} its own limit${typeof g.powerW === 'number' ? p.dim(` · drawing ${Math.round(g.powerW)} W`) : ''}`);
+  }
+  print(hw.powerHeld ? p.orange(hw.powerHeld.text) : p.dim('Not held back.'));
+  return hw.powerHeld ? 1 : 0;
+}
+
 /* ---- the program ---- */
 async function ensureModel(api, io, p, interactive) {
   const state = await api.get('/api/native');
@@ -231,8 +248,8 @@ async function main(argv) {
   if (argv[0] === 'tools') return engineTool(['--help']);
   if (argv[0] === 'code') throw new KairosError('Just run `kairos`: that is the agent.');
   if (ENGINE_COMMANDS.includes(argv[0])) return engineTool(argv);
-  const listing = argv[0] === 'chats' && argv.length === 1, todo = argv[0] === 'todo', library = argv[0] === 'library', side = ['changes', 'activity', 'apps'].includes(argv[0]), vaultWord = argv[0] === 'vault', voiceWord = argv[0] === 'voice', talkWord = argv[0] === 'talk', helpersWord = argv[0] === 'helpers', artifactsWord = argv[0] === 'artifacts', mediaWord = argv[0] === 'media', limitWord = argv[0] === 'limit', recallWord = argv[0] === 'recall', memoryWord = argv[0] === 'memory';
-  let options = parseArgs(listing || todo || library || side || vaultWord || voiceWord || talkWord || helpersWord || artifactsWord || mediaWord || limitWord || recallWord || memoryWord ? [] : argv);
+  const listing = argv[0] === 'chats' && argv.length === 1, todo = argv[0] === 'todo', library = argv[0] === 'library', side = ['changes', 'activity', 'apps'].includes(argv[0]), vaultWord = argv[0] === 'vault', voiceWord = argv[0] === 'voice', talkWord = argv[0] === 'talk', helpersWord = argv[0] === 'helpers', artifactsWord = argv[0] === 'artifacts', mediaWord = argv[0] === 'media', limitWord = argv[0] === 'limit', powerWord = argv[0] === 'power', recallWord = argv[0] === 'recall', memoryWord = argv[0] === 'memory';
+  let options = parseArgs(listing || todo || library || side || vaultWord || voiceWord || talkWord || helpersWord || artifactsWord || mediaWord || limitWord || powerWord || recallWord || memoryWord ? [] : argv);
   if (options.help) { console.log(HELP(p)); return 0; }
   if (options.version) { console.log(`Kairos ${JSON.parse(readFileSync(join(HOST_DIR, 'package.json'), 'utf8')).version}`); return 0; }
 
@@ -266,6 +283,7 @@ async function main(argv) {
   if (vaultWord) return vaultCommand(argv.slice(1), { api, p });
   if (mediaWord) return mediaCommand(argv.slice(1), { api, p, folder });
   if (limitWord) return limitCommand(argv.slice(1), { api, p });
+  if (powerWord) return powerCommand(argv.slice(1), { api, p });
   if (recallWord) return recallCommand(argv.slice(1), { api, p });
   if (memoryWord) {
     const typed = text => new Promise(r => { const rl = readline.createInterface({ input: process.stdin, output: process.stdout }); rl.question(text, a => { rl.close(); r(a); }); });
