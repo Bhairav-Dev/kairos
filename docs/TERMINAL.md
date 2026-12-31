@@ -155,6 +155,17 @@ kairos limit none       no limit (the default)
 One model on one graphics card answers one request at a time: conversations working together take turns and each is slower. The same
 setting is in the window: Settings > General > Conversations at once.
 
+## Graphics card power
+
+```text
+kairos power            the power the card may draw now, its own limit, and whether the computer holds it back
+```
+
+A laptop sets the card's power limit itself. After a flat battery an HP laptop held its GTX 1660 Ti at 30 W of its 80 W with the
+charger in, and every model ran 5 to 10 times slower. When the card is held below 60% of its own limit, the window says so on the
+Models page (This computer) and `kairos power` prints the same text and ends with exit code 1. The numbers come from nvidia-smi
+(`enforced.power.limit` and `power.default_limit`), so only NVIDIA cards report them.
+
 ## Helpers
 
 Helpers work on parts of a job at the same time. One switch (Settings > General > Helpers in the window):

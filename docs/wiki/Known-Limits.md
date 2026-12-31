@@ -24,6 +24,11 @@ What is not verified, what is slow, and what is not built yet. Each guide repeat
 - **Chats take turns at the model.** The local model answers one chat at a time, at full speed; a second chat waits about one
   answer (measured: one chat 6.8 s; two 7.1 and 11.2 s; three 6, 10 and 14.2 s). A message that waits says so. Cap how many
   chats work at once with **Conversations at once** in [Settings](Settings).
+- **When the laptop holds the graphics card back.** A laptop decides how much power its card may draw. After its battery ran flat, an
+  HP laptop held a GTX 1660 Ti at 30 W of its 80 W with the charger in, through two restarts, and every model ran 5 to 10 times
+  slower. Kairos now says so on the Models page (This computer), and `kairos power` shows the numbers. What cleared it there: the
+  original charger plugged in firmly, then a hard reset (shut down, unplug the charger, hold the power button for 15 seconds) and
+  turning off the BIOS setting Adaptive Battery Extender (F10 at start-up).
 
 ## Will not be built
 

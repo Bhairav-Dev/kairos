@@ -1,0 +1,595 @@
+diff --git a/engine/src/prefill/dense_q8.cuh b/engine/src/prefill/dense_q8.cuh
+new file mode 100644
+index 000000000..b1a46ce17
+--- /dev/null
++++ b/engine/src/prefill/dense_q8.cuh
+@@ -0,0 +1,329 @@
++// src/prefill/dense_q8.cuh - the prompt path's dense GEMM on CUDA cards without tensor cores (GTX 16xx), for Q8_0, Q4_K,
++// Q5_K, Q6_K and IQ4_XS weights.  Written for Kairos (MIT).
++//
++// Two steps, both on the compute stream:
++//   1. decode_w_q8<TYPE>: the GGUF blocks become int8 codes, a float scale per 16 values and a float "min" per 32
++//      (Q4_K / Q5_K), following ggml's reference dequantizers (ggml-quants.c, MIT), so one GEMM serves every format.
++//   2. gemm_q8<HALF16, MIN>: Y[T,N] = X[T,K] * W[N,K]^T, X as int8 codes with a scale and a sum per 32 values,
++//      128x128 tiles, 8x8 outputs a thread, __dp4a, the next 32 values fetched while the current ones multiply.
++//
++// Against dense_dp4a.cuh (64x64 tiles, 4x4 a thread) on a GTX 1660 Ti, 1024 tokens: Q4_K 2048->8192 11.6 -> 5.1 ms,
++// Q5_K 4096->2048 7.5 -> 2.8 ms; IQ4_XS, which dense_dp4a does not take (FP16 dequant + cuBLAS, 60.3 ms for 2048->8192),
++// 4.5 ms.  The products match dense_dp4a's for the K-quants (the same int8 rounding of X).
++//
++// STRATA_PREFILL_DENSE_Q8=0 turns it off (dense_dp4a and the FP16 path then run as before).  On by default where
++// dense_dp4a is (dense_dp4a_rule.hpp: GTX 16 cards, or STRATA_PREFILL_DENSE_DP4A=1).
++#pragma once
++
++#if !defined(__HIPCC__)
++#include "dense_dp4a.cuh"
++
++#include <cuda_fp16.h>
++#include <cuda_runtime.h>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++
++namespace strata::prefill::dense_q8 {
++
++__constant__ int8_t kIq4nl[16] = {-127, -104, -83, -65, -49, -35, -22, -10, 1, 13, 25, 38, 53, 69, 89, 113};
++
++__device__ __forceinline__ float h2f(const uint8_t* p) {
++    const uint16_t raw = (uint16_t) p[0] | ((uint16_t) p[1] << 8);
++    return __half2float(*reinterpret_cast<const __half*>(&raw));
++}
++
++__device__ __forceinline__ void scale_min_k4(int j, const uint8_t* q, int& d, int& m) {
++    if (j < 4) {
++        d = q[j] & 63;
++        m = q[j + 4] & 63;
++    } else {
++        d = (q[j + 4] & 15) | ((q[j - 4] >> 6) << 4);
++        m = (q[j + 4] >> 4) | ((q[j] >> 6) << 4);
++    }
++}
++
++__global__ void __launch_bounds__(256) quantize_x_q8(const __half* __restrict__ X, int8_t* __restrict__ Xq,
++                                                      float* __restrict__ Xs, float* __restrict__ Xsum, int64_t blocks) {
++    const int64_t blk = ((int64_t) blockIdx.x * blockDim.x + threadIdx.x) >> 5;
++    if (blk >= blocks) return;
++    const int lane = threadIdx.x & 31;
++    const float v = __half2float(X[blk * 32 + lane]);
++    float amax = fabsf(v), sum = v;
++#pragma unroll
++    for (int o = 16; o > 0; o >>= 1) {
++        amax = fmaxf(amax, __shfl_xor_sync(0xffffffffu, amax, o));
++        sum += __shfl_xor_sync(0xffffffffu, sum, o);
++    }
++    const float inv = amax > 0.0f ? 127.0f / amax : 0.0f;
++    Xq[blk * 32 + lane] = (int8_t) max(-127, min(127, __float2int_rn(v * inv)));
++    if (lane == 0) {
++        Xs[blk] = amax / 127.0f;
++        Xsum[blk] = sum;
++    }
++}
++
++template <int TYPE>
++__global__ void __launch_bounds__(256) decode_w_q8(const uint8_t* __restrict__ W, int64_t N, int64_t K,
++                                                    int8_t* __restrict__ Wq, float* __restrict__ Ws,
++                                                    float* __restrict__ Wm) {
++    const int64_t id = (int64_t) blockIdx.x * blockDim.x + threadIdx.x;
++    const int64_t subs = K >> 5;
++    if (id >= N * subs) return;
++    const int64_t n = id / subs, sub = id - n * subs;
++    int8_t q[32];
++    float s0, s1, mn = 0.0f;
++    if constexpr (TYPE == 8) {
++        const uint8_t* b = W + (size_t) n * (size_t) subs * 34u + (size_t) sub * 34u;
++        s0 = s1 = h2f(b);
++#pragma unroll
++        for (int i = 0; i < 32; ++i) q[i] = (int8_t) b[2 + i];
++    } else if constexpr (TYPE == 12 || TYPE == 13) {
++        constexpr int bytes = TYPE == 12 ? 144 : 176;
++        const uint8_t* b = W + (size_t) n * (size_t) (K >> 8) * bytes + (size_t) (sub >> 3) * bytes;
++        const int ib = (int) (sub & 7);
++        int sc, m;
++        scale_min_k4(ib, b + 4, sc, m);
++        s0 = s1 = h2f(b) * (float) sc;
++        mn = h2f(b + 2) * (float) m;
++        const uint8_t* qs = b + (TYPE == 12 ? 16 : 48) + (ib >> 1) * 32;
++        const int shift = (ib & 1) ? 4 : 0;
++#pragma unroll
++        for (int l = 0; l < 32; ++l) {
++            int v = (qs[l] >> shift) & 15;
++            if constexpr (TYPE == 13) v |= ((b[16 + l] >> ib) & 1) << 4;
++            q[l] = (int8_t) v;
++        }
++    } else if constexpr (TYPE == 14) {
++        const uint8_t* b = W + (size_t) n * (size_t) (K >> 8) * 210u + (size_t) (sub >> 3) * 210u;
++        const int ib = (int) (sub & 7), half = ib >> 2, part = ib & 3;
++        const float d = h2f(b + 208);
++        const int8_t* sc = reinterpret_cast<const int8_t*>(b + 192);
++        s0 = d * (float) sc[8 * half + 2 * part];
++        s1 = d * (float) sc[8 * half + 2 * part + 1];
++        const uint8_t* ql = b + 64 * half + ((part & 1) ? 32 : 0);
++        const uint8_t* qh = b + 128 + 32 * half;
++        const int hi = part >= 2 ? 4 : 0, sh = 2 * part;
++#pragma unroll
++        for (int l = 0; l < 32; ++l) q[l] = (int8_t) ((((ql[l] >> hi) & 15) | (((qh[l] >> sh) & 3) << 4)) - 32);
++    } else {   // IQ4_XS (23)
++        const uint8_t* b = W + (size_t) n * (size_t) (K >> 8) * 136u + (size_t) (sub >> 3) * 136u;
++        const int ib = (int) (sub & 7);
++        const int sh = (int) b[2] | ((int) b[3] << 8);
++        const int ls = ((b[4 + ib / 2] >> (4 * (ib % 2))) & 15) | (((sh >> (2 * ib)) & 3) << 4);
++        s0 = s1 = h2f(b) * (float) (ls - 32);
++        const uint8_t* qs = b + 8 + ib * 16;
++#pragma unroll
++        for (int j = 0; j < 16; ++j) {
++            q[j] = kIq4nl[qs[j] & 15];
++            q[j + 16] = kIq4nl[qs[j] >> 4];
++        }
++    }
++    int4* dst = reinterpret_cast<int4*>(Wq + (size_t) n * (size_t) K + (size_t) sub * 32u);
++    const int4* src = reinterpret_cast<const int4*>(q);
++    dst[0] = src[0];
++    dst[1] = src[1];
++    Ws[(size_t) n * (size_t) (K >> 4) + (size_t) sub * 2] = s0;
++    Ws[(size_t) n * (size_t) (K >> 4) + (size_t) sub * 2 + 1] = s1;
++    if (Wm) Wm[(size_t) n * (size_t) subs + (size_t) sub] = mn;
++}
++
++constexpr int BM = 128, BN = 128, PAD = 4;
++
++template <bool HALF16, bool MIN>
++__global__ void __launch_bounds__(256, 1) gemm_q8(const int8_t* __restrict__ Xq, const float* __restrict__ Xs,
++                                                   const float* __restrict__ Xsum, const int8_t* __restrict__ Wq,
++                                                   const float* __restrict__ Ws, const float* __restrict__ Wm,
++                                                   float* __restrict__ Y, int64_t T, int64_t N, int64_t K,
++                                                   int64_t ldy, float beta) {
++    __shared__ int32_t sX[2][8][BM + PAD];
++    __shared__ int32_t sW[2][8][BN + PAD];
++    __shared__ float sXs[2][BM], sXm[2][BM], sWs0[2][BN], sWs1[2][BN], sWm[2][BN];
++
++    const int tx = threadIdx.x & 15, ty = threadIdx.x >> 4, tid = threadIdx.x;
++    const int64_t bn = (int64_t) blockIdx.x * BN, bm = (int64_t) blockIdx.y * BM;
++    const int64_t subs = K >> 5;
++    const int lr = tid >> 1, lh = tid & 1;
++    const int64_t xm = bm + lr, wn = bn + lr;
++    const bool xok = xm < T, wok = wn < N;
++
++    float acc[8][8];
++#pragma unroll
++    for (int i = 0; i < 8; ++i)
++#pragma unroll
++        for (int j = 0; j < 8; ++j) acc[i][j] = 0.0f;
++
++    int4 rx = make_int4(0, 0, 0, 0), rw = make_int4(0, 0, 0, 0);
++    float rxs = 0.0f, rxm = 0.0f, rws0 = 0.0f, rws1 = 0.0f, rwm = 0.0f;
++    auto fetch = [&](int64_t s) {
++        if (xok) {
++            rx = *reinterpret_cast<const int4*>(Xq + (size_t) xm * (size_t) K + (size_t) s * 32u + lh * 16);
++            if (lh == 0) {
++                rxs = Xs[(size_t) xm * (size_t) subs + (size_t) s];
++                if (MIN) rxm = Xsum[(size_t) xm * (size_t) subs + (size_t) s];
++            }
++        }
++        if (wok) {
++            rw = *reinterpret_cast<const int4*>(Wq + (size_t) wn * (size_t) K + (size_t) s * 32u + lh * 16);
++            if (lh == 0) {
++                rws0 = Ws[(size_t) wn * (size_t) (K >> 4) + (size_t) s * 2];
++                if (HALF16) rws1 = Ws[(size_t) wn * (size_t) (K >> 4) + (size_t) s * 2 + 1];
++                if (MIN) rwm = Wm[(size_t) wn * (size_t) subs + (size_t) s];
++            }
++        }
++    };
++    auto store = [&](int buf) {
++        sX[buf][lh * 4 + 0][lr] = rx.x;
++        sX[buf][lh * 4 + 1][lr] = rx.y;
++        sX[buf][lh * 4 + 2][lr] = rx.z;
++        sX[buf][lh * 4 + 3][lr] = rx.w;
++        sW[buf][lh * 4 + 0][lr] = rw.x;
++        sW[buf][lh * 4 + 1][lr] = rw.y;
++        sW[buf][lh * 4 + 2][lr] = rw.z;
++        sW[buf][lh * 4 + 3][lr] = rw.w;
++        if (lh == 0) {
++            sXs[buf][lr] = rxs;
++            sXm[buf][lr] = rxm;
++            sWs0[buf][lr] = rws0;
++            sWs1[buf][lr] = rws1;
++            sWm[buf][lr] = rwm;
++        }
++    };
++
++    fetch(0);
++    store(0);
++    __syncthreads();
++    for (int64_t s = 0; s < subs; ++s) {
++        const int buf = (int) (s & 1);
++        if (s + 1 < subs) fetch(s + 1);
++
++        int32_t ia[8][8];
++#pragma unroll
++        for (int i = 0; i < 8; ++i)
++#pragma unroll
++            for (int j = 0; j < 8; ++j) ia[i][j] = 0;
++        int32_t ib[8][8];
++        if (HALF16) {
++#pragma unroll
++            for (int i = 0; i < 8; ++i)
++#pragma unroll
++                for (int j = 0; j < 8; ++j) ib[i][j] = 0;
++        }
++#pragma unroll
++        for (int k = 0; k < 8; ++k) {
++            int32_t a[8], b[8];
++#pragma unroll
++            for (int i = 0; i < 8; ++i) a[i] = sX[buf][k][ty + 16 * i];
++#pragma unroll
++            for (int j = 0; j < 8; ++j) b[j] = sW[buf][k][tx + 16 * j];
++            if (HALF16 && k >= 4) {
++#pragma unroll
++                for (int i = 0; i < 8; ++i)
++#pragma unroll
++                    for (int j = 0; j < 8; ++j) ib[i][j] = __dp4a(a[i], b[j], ib[i][j]);
++            } else {
++#pragma unroll
++                for (int i = 0; i < 8; ++i)
++#pragma unroll
++                    for (int j = 0; j < 8; ++j) ia[i][j] = __dp4a(a[i], b[j], ia[i][j]);
++            }
++        }
++#pragma unroll
++        for (int i = 0; i < 8; ++i) {
++            const float xs = sXs[buf][ty + 16 * i];
++            const float xmn = MIN ? sXm[buf][ty + 16 * i] : 0.0f;
++#pragma unroll
++            for (int j = 0; j < 8; ++j) {
++                const int c = tx + 16 * j;
++                float v = (float) ia[i][j] * sWs0[buf][c];
++                if (HALF16) v += (float) ib[i][j] * sWs1[buf][c];
++                acc[i][j] = fmaf(xs, v, acc[i][j]);
++                if (MIN) acc[i][j] = fmaf(-xmn, sWm[buf][c], acc[i][j]);
++            }
++        }
++        if (s + 1 < subs) {
++            store(buf ^ 1);
++            __syncthreads();
++        }
++    }
++#pragma unroll
++    for (int i = 0; i < 8; ++i) {
++        const int64_t m = bm + ty + 16 * i;
++        if (m >= T) continue;
++#pragma unroll
++        for (int j = 0; j < 8; ++j) {
++            const int64_t n = bn + tx + 16 * j;
++            if (n >= N) continue;
++            float* y = Y + (size_t) m * (size_t) ldy + (size_t) n;
++            *y = beta == 0.0f ? acc[i][j] : acc[i][j] + beta * *y;
++        }
++    }
++}
++
++inline bool type_ok(int t) { return t == 8 || t == 12 || t == 13 || t == 14 || t == 23; }
++
++inline bool enabled() {
++    static const bool off = [] {
++        const char* v = std::getenv("STRATA_PREFILL_DENSE_Q8");
++        return v != nullptr && v[0] == '0' && v[1] == 0;
++    }();
++    if (off) return false;
++    static bool said = false;
++    const bool on = strata::prefill::dense_dp4a::active_on_current_device();
++    if (on && !said) {
++        said = true;
++        std::fprintf(stderr, "strata prefill: dense q8 ON (128x128 int8 tiles; Q8_0, Q4_K, Q5_K, Q6_K, IQ4_XS); "
++                             "STRATA_PREFILL_DENSE_Q8=0 turns it off\n");
++    }
++    return on;
++}
++
++inline size_t up256(size_t b) { return (b + 255u) & ~size_t(255u); }
++
++// The scratch the call needs (int8 W and X, their scales, the mins): 0 when the shape does not qualify.
++inline size_t scratch_bytes(int t, int64_t T, int64_t N, int64_t K) {
++    if (!type_ok(t) || T < 32 || N <= 0 || K <= 0 || (K % (t == 8 ? 32 : 256)) != 0) return 0;
++    const bool has_min = t == 12 || t == 13;
++    return up256((size_t) N * K) + up256((size_t) N * (K / 16) * 4) + (has_min ? up256((size_t) N * (K / 32) * 4) : 0) +
++           up256((size_t) T * K) + 2 * up256((size_t) T * (K / 32) * 4);
++}
++
++inline bool try_run(const uint16_t* X, int t, const void* W_blocks, float* Y, int64_t T, int64_t N, int64_t K,
++                    int64_t ldy, float beta, int64_t ldx, void* scratch, int64_t scratch_elems, void* stream) {
++    if (ldx != 0 && ldx != K) return false;
++    const size_t need = scratch_bytes(t, T, N, K);
++    if (need == 0 || need > (size_t) scratch_elems * 2u || !enabled()) return false;
++    const bool has_min = t == 12 || t == 13;
++    auto* p = reinterpret_cast<uint8_t*>(scratch);
++    auto* wq = reinterpret_cast<int8_t*>(p);           p += up256((size_t) N * K);
++    auto* ws = reinterpret_cast<float*>(p);            p += up256((size_t) N * (K / 16) * 4);
++    float* wm = nullptr;
++    if (has_min) { wm = reinterpret_cast<float*>(p);   p += up256((size_t) N * (K / 32) * 4); }
++    auto* xq = reinterpret_cast<int8_t*>(p);           p += up256((size_t) T * K);
++    auto* xs = reinterpret_cast<float*>(p);            p += up256((size_t) T * (K / 32) * 4);
++    auto* xsum = reinterpret_cast<float*>(p);
++    const cudaStream_t cs = static_cast<cudaStream_t>(stream);
++    const auto* wb = reinterpret_cast<const uint8_t*>(W_blocks);
++
++    const int64_t wthreads = N * (K / 32);
++    const unsigned wg = (unsigned) ((wthreads + 255) / 256);
++    switch (t) {
++        case 8:  decode_w_q8<8><<<wg, 256, 0, cs>>>(wb, N, K, wq, ws, nullptr); break;
++        case 12: decode_w_q8<12><<<wg, 256, 0, cs>>>(wb, N, K, wq, ws, wm); break;
++        case 13: decode_w_q8<13><<<wg, 256, 0, cs>>>(wb, N, K, wq, ws, wm); break;
++        case 14: decode_w_q8<14><<<wg, 256, 0, cs>>>(wb, N, K, wq, ws, nullptr); break;
++        default: decode_w_q8<23><<<wg, 256, 0, cs>>>(wb, N, K, wq, ws, nullptr); break;
++    }
++    const int64_t xblocks = T * (K / 32);
++    quantize_x_q8<<<(unsigned) ((xblocks * 32 + 255) / 256), 256, 0, cs>>>(reinterpret_cast<const __half*>(X), xq, xs,
++                                                                            xsum, xblocks);
++    const dim3 grid((unsigned) ((N + BN - 1) / BN), (unsigned) ((T + BM - 1) / BM));
++    const int64_t out_ldy = ldy > 0 ? ldy : N;
++    if (t == 14)      gemm_q8<true, false><<<grid, 256, 0, cs>>>(xq, xs, xsum, wq, ws, wm, Y, T, N, K, out_ldy, beta);
++    else if (has_min) gemm_q8<false, true><<<grid, 256, 0, cs>>>(xq, xs, xsum, wq, ws, wm, Y, T, N, K, out_ldy, beta);
++    else              gemm_q8<false, false><<<grid, 256, 0, cs>>>(xq, xs, xsum, wq, ws, wm, Y, T, N, K, out_ldy, beta);
++    return cudaGetLastError() == cudaSuccess;
++}
++
++}  // namespace strata::prefill::dense_q8
++#endif
+diff --git a/engine/src/prefill/gemm.cu b/engine/src/prefill/gemm.cu
+index e4d3303..d00ca8d 100644
+--- a/engine/src/prefill/gemm.cu
++++ b/engine/src/prefill/gemm.cu
+@@ -2,6 +2,7 @@
+ #include "strata/prefill/gemm.hpp"
+ #if !defined(__HIPCC__)
+ #include "dense_dp4a.cuh"
++#include "dense_q8.cuh"
+ #endif
+ #include "strata/kernels/dequant_bf16.hpp"
+ #include "strata/core/arch_defaults.hpp"   // prompt_f16_resolve (inline)
+@@ -1794,6 +1795,12 @@ void Gemm::native(const uint16_t* X, int ggml_type, const void* W_blocks, float*
+     if (beta == 0.0f && (ldx == 0 || ldx == K) && native_mmq(X, ggml_type, W_blocks, Y, T, N, K, ldy)) return;
+ #endif
+ #if !defined(__HIPCC__)
++    // Kairos: the 128x128 int8 tiles first (IQ4_XS too); dense_dp4a and the FP16 path below stay for what it does not take
++    if (strata::prefill::dense_q8::try_run(X, ggml_type, W_blocks, Y, T, N, K, ldy, beta, ldx,
++                                           scratch_, scratch_elems_, stream_)) {
++        if (side_scratch_) (void) cudaEventRecord((cudaEvent_t) side_free_[0], (cudaStream_t) stream_);
++        return;
++    }
+     if (strata::prefill::dense_dp4a::try_run(X, ggml_type, W_blocks, Y, T, N, K, ldy, beta, ldx,
+                                              scratch_, scratch_elems_, stream_)) {
+         if (side_scratch_) (void) cudaEventRecord((cudaEvent_t) side_free_[0], (cudaStream_t) stream_);
+diff --git a/engine/src/kernels/cuda/qsa_prompt_attn.cu b/engine/src/kernels/cuda/qsa_prompt_attn.cu
+index 97d5441c5..c990253a5 100644
+--- a/engine/src/kernels/cuda/qsa_prompt_attn.cu
++++ b/engine/src/kernels/cuda/qsa_prompt_attn.cu
+@@ -6191,6 +6191,221 @@ bool qsa_prompt_attn_batch_gated(const float* q, const QsaAttnPools& pools, cons
+     return false;
+ }
+ 
++// ---- Kairos: prompt attention for cards without tensor cores (GTX 16, TU116 / TU117), int8 K/V -------------------------
++// Turing's m16n8k8 runs on these cards' FP16 units, and v1 pads the 8 heads of a KV head to 16 rows and multiplies q (and p)
++// as hi + lo halves: four MMAs for every useful one.  Here q.k and p.v are plain FP32 FMAs on the int8 codes times their FP32
++// scales (no FP16 anywhere, so as accurate as v1 or more), 32 cells a chunk, the next chunk's rows loaded into registers
++// while this one is computed, ~22.7 KB of shared memory (two blocks an SM).  One block per (query, KV head), as v1:
++//   scores: thread t takes cell t & 31, dim group (t >> 5) & 3 (64 dims, one int8 scale group), heads 4 * (t >> 7) .. +3;
++//           the four groups' partial sums (times the cell's K scale) meet in shared memory
++//   softmax: warp h = head h, lane = cell (online, base 2, as v1)
++//   p.v: thread t = dim t, all 8 heads
++// STRATA_PA_F32=0 keeps v1; =1 runs it on any sm_75+ card.  STRATA_PA_F32_CHECK=N: the first N calls also run v1 and print
++// the largest difference (a debugging aid: it synchronizes).
++namespace {
++constexpr int F32_CH = 32, F32_THREADS = 256, F32_KW = HD / 4 + 1;   // int32 words a row: one pad word, conflict-free
++struct SmemF32 {
++    float q[8][HD];
++    int32_t kv[F32_CH][F32_KW];   // K for the scores, then V
++    float ks[F32_CH][4], vs[F32_CH][4];
++    float part[4][8][F32_CH + 1];
++    float p[8][F32_CH + 1];
++    float alpha[8], lsum[8], mrow[8];
++    int ok[F32_CH];
++};
++
++__global__ void __launch_bounds__(F32_THREADS, 2) prompt_attn_f32_kernel(const float* __restrict__ q, QsaAttnPools p,
++                                                                         const int32_t* __restrict__ ids,
++                                                                         const int32_t* __restrict__ steps, int n_kv_heads,
++                                                                         int page_size, float scale_log2,
++                                                                         float* __restrict__ attn, int cap) {
++    __shared__ SmemF32 S;
++    const int qi = blockIdx.x, kvh = blockIdx.y, t = threadIdx.x, lane = t & 31, warp = t >> 5;
++    const int n_head = n_kv_heads * 8;
++    q += (size_t) qi * n_head * HD + (size_t) kvh * 8 * HD;
++    attn += (size_t) qi * n_head * HD + (size_t) kvh * 8 * HD;
++    ids += (size_t) qi * cap;
++    const int n = __ldg(steps + (size_t) qi * kStepCount + kStepWidth);
++    for (int i = t; i < 8 * HD; i += F32_THREADS) S.q[i / HD][i % HD] = q[i];
++    if (t < 8) { S.mrow[t] = -INFINITY; S.lsum[t] = 0.0f; }
++
++    auto row_of = [&](int c0, int c) -> long long {
++        if (c0 + c >= n) return -1;
++        const int cell = __ldg(ids + c0 + c);
++        const long long page = (long long) __ldg(p.page_table + cell / page_size);
++        return page >= 0 ? (page * n_kv_heads + kvh) * page_size + (cell % page_size) : -1;
++    };
++    // a chunk is 32 rows x 16 pieces of 16 bytes for K and for V: two pieces of each a thread; the scales (32 x 4 groups)
++    // on threads 0..127; the cell's validity on threads 0..31
++    uint4 rk[2], rv[2];
++    float rks = 0.0f, rvs = 0.0f;
++    int rok = 0;
++    auto fetch = [&](int c0) {
++#pragma unroll
++        for (int j = 0; j < 2; ++j) {
++            const int i = t + j * F32_THREADS, c = i >> 4, pc = i & 15;
++            const long long r = row_of(c0, c);
++            rk[j] = r >= 0 ? __ldg(reinterpret_cast<const uint4*>(p.k_q + r * HD) + pc) : make_uint4(0, 0, 0, 0);
++            rv[j] = r >= 0 ? __ldg(reinterpret_cast<const uint4*>(p.v_q + r * HD) + pc) : make_uint4(0, 0, 0, 0);
++        }
++        if (t < 128) {
++            const long long r = row_of(c0, t >> 2);
++            rks = r >= 0 ? __half2float(__ushort_as_half(__ldg(p.k_scale + r * (HD / KV_Q8_GROUP) + (t & 3)))) : 0.0f;
++            rvs = r >= 0 ? __half2float(__ushort_as_half(__ldg(p.v_scale + r * (HD / KV_Q8_GROUP) + (t & 3)))) : 0.0f;
++        }
++        if (t < F32_CH) rok = row_of(c0, t) >= 0 ? 1 : 0;
++    };
++    auto put = [&](const uint4* r) {
++#pragma unroll
++        for (int j = 0; j < 2; ++j) {
++            const int i = t + j * F32_THREADS, c = i >> 4, pc = i & 15;
++            int32_t* d = &S.kv[c][pc * 4];
++            d[0] = (int32_t) r[j].x; d[1] = (int32_t) r[j].y; d[2] = (int32_t) r[j].z; d[3] = (int32_t) r[j].w;
++        }
++    };
++
++    float acc[8];
++#pragma unroll
++    for (int h = 0; h < 8; ++h) acc[h] = 0.0f;
++    if (n > 0) fetch(0);
++    for (int c0 = 0; c0 < n; c0 += F32_CH) {
++        __syncthreads();   // the previous chunk's p.v is done with kv and p
++        put(rk);
++        if (t < 128) { S.ks[t >> 2][t & 3] = rks; S.vs[t >> 2][t & 3] = rvs; }
++        if (t < F32_CH) S.ok[t] = rok;
++        __syncthreads();
++        {   // scores
++            const int c = t & 31, g = (t >> 5) & 3, h0 = (t >> 7) * 4;
++            float sa[4] = {0.0f, 0.0f, 0.0f, 0.0f};
++            const int32_t* krow = &S.kv[c][g * 16];
++#pragma unroll
++            for (int w = 0; w < 16; ++w) {
++                const int32_t x = krow[w];
++                const float k0 = (float) (int8_t) (x & 255), k1 = (float) (int8_t) ((x >> 8) & 255);
++                const float k2 = (float) (int8_t) ((x >> 16) & 255), k3 = (float) (int8_t) ((x >> 24) & 255);
++                const int d = g * 64 + w * 4;
++#pragma unroll
++                for (int h = 0; h < 4; ++h) {
++                    const float4 qv = *reinterpret_cast<const float4*>(&S.q[h0 + h][d]);
++                    sa[h] = fmaf(qv.x, k0, fmaf(qv.y, k1, fmaf(qv.z, k2, fmaf(qv.w, k3, sa[h]))));
++                }
++            }
++            const float ksc = S.ks[c][g];
++#pragma unroll
++            for (int h = 0; h < 4; ++h) S.part[g][h0 + h][c] = sa[h] * ksc;
++        }
++        __syncthreads();   // the scores are done with K: V goes over it, and the next chunk's rows start loading
++        put(rv);
++        if (c0 + F32_CH < n) fetch(c0 + F32_CH);
++        {   // online softmax: warp = head, lane = cell
++            const int h = warp, c = lane;
++            const bool valid = c0 + c < n && S.ok[c];
++            float s = ((S.part[0][h][c] + S.part[1][h][c]) + (S.part[2][h][c] + S.part[3][h][c])) * scale_log2;
++            s = valid ? s : -INFINITY;
++            float mx = s;
++#pragma unroll
++            for (int o = 16; o > 0; o >>= 1) mx = fmaxf(mx, __shfl_xor_sync(0xffffffffu, mx, o));
++            const float m_old = S.mrow[h];
++            const float m_new = fmaxf(m_old, mx);
++            const float e = valid ? exp2f(s - m_new) : 0.0f;
++            float sum = e;
++#pragma unroll
++            for (int o = 16; o > 0; o >>= 1) sum += __shfl_xor_sync(0xffffffffu, sum, o);
++            S.p[h][c] = e;
++            __syncwarp();
++            if (lane == 0) {
++                const float a = m_old == -INFINITY ? 0.0f : exp2f(m_old - m_new);
++                S.alpha[h] = a;
++                S.lsum[h] = fmaf(S.lsum[h], a, sum);
++                S.mrow[h] = m_new;
++            }
++        }
++        __syncthreads();
++        {   // p.v: dim t
++            const int d = t, g = d >> 6;
++#pragma unroll
++            for (int h = 0; h < 8; ++h) acc[h] *= S.alpha[h];
++            const int8_t* vb = reinterpret_cast<const int8_t*>(&S.kv[0][0]) + d;
++#pragma unroll 4
++            for (int c = 0; c < F32_CH; ++c) {
++                const float v = (float) vb[c * F32_KW * 4] * S.vs[c][g];
++#pragma unroll
++                for (int h = 0; h < 8; ++h) acc[h] = fmaf(S.p[h][c], v, acc[h]);
++            }
++        }
++    }
++    __syncthreads();
++#pragma unroll
++    for (int h = 0; h < 8; ++h) {
++        const float l = S.lsum[h];
++        attn[(size_t) h * HD + t] = l > 0.0f ? acc[h] / l : 0.0f;
++    }
++}
++
++__global__ void pa_f32_diff_kernel(const float* a, const float* b, int64_t n, float* out) {   // out[0] max |a-b|, out[1] max |b|
++    float d = 0.0f, m = 0.0f;
++    for (int64_t i = (int64_t) blockIdx.x * blockDim.x + threadIdx.x; i < n; i += (int64_t) gridDim.x * blockDim.x) {
++        d = fmaxf(d, fabsf(a[i] - b[i]));
++        m = fmaxf(m, fabsf(b[i]));
++    }
++    atomicMax(reinterpret_cast<int*>(out), __float_as_int(d));
++    atomicMax(reinterpret_cast<int*>(out) + 1, __float_as_int(m));
++}
++
++bool pa_f32_wanted() {
++    static int on[64] = {};   // 0 unknown, 1 on, -1 off
++    int dev = 0;
++    if (cudaGetDevice(&dev) != cudaSuccess || dev < 0 || dev >= 64) { cudaGetLastError(); return false; }
++    if (on[dev] == 0) {
++        const char* e = std::getenv("STRATA_PA_F32");
++        cudaDeviceProp prop{};
++        bool ok = cudaGetDeviceProperties(&prop, dev) == cudaSuccess;
++        const int cc = ok ? prop.major * 10 + prop.minor : 0;
++        const bool gtx16 = ok && cc == 75 && std::strstr(prop.name, "GTX 16") != nullptr;
++        const bool want = e != nullptr ? (e[0] == '1' && cc >= 75) : gtx16;
++        on[dev] = want ? 1 : -1;
++        if (want) std::fprintf(stderr, "strata prefill: prompt attention in FP32 on CUDA%d (%s, no tensor cores); STRATA_PA_F32=0 keeps v1\n", dev, prop.name);
++    }
++    return on[dev] == 1;
++}
++
++bool launch_f32(const float* q, const QsaAttnPools& pools, const int32_t* ids, const int32_t* steps, int64_t cap,
++                const QsaShapes& s, float* attn, int64_t n_q, cudaStream_t st) {
++    if (G != 8) return false;
++    const float scale_log2 = 1.4426950408889634f / sqrtf((float) HD);
++    for (int64_t q0 = 0; q0 < n_q; q0 += 65535) {
++        const int64_t nb = n_q - q0 < 65535 ? n_q - q0 : 65535;
++        prompt_attn_f32_kernel<<<dim3((unsigned) nb, (unsigned) s.n_head_kv), F32_THREADS, 0, st>>>(
++            q + q0 * s.n_head * HD, pools, ids + q0 * cap, steps + q0 * kStepCount, (int) s.n_head_kv, (int) s.page_size,
++            scale_log2, attn + q0 * s.n_head * HD, (int) cap);
++    }
++    const cudaError_t e = cudaGetLastError();
++    if (e != cudaSuccess) {
++        std::fprintf(stderr, "qsa_prompt_attn_batch (fp32): %s\n", cudaGetErrorString(e));
++        std::exit(1);
++    }
++    static int checks = [] { const char* v = std::getenv("STRATA_PA_F32_CHECK"); return v ? std::atoi(v) : 0; }();
++    if (checks > 0) {   // debugging aid: v1 on the same input, the largest difference printed
++        --checks;
++        const size_t elems = (size_t) n_q * (size_t) s.n_head * HD;
++        float *ref = nullptr, *out = nullptr;
++        if (cudaMalloc(&ref, elems * 4) == cudaSuccess && cudaMalloc(&out, 8) == cudaSuccess) {
++            launch<1>(q, pools, ids, steps, cap, s, ref, n_q, st);
++            cudaMemsetAsync(out, 0, 8, st);
++            pa_f32_diff_kernel<<<256, 256, 0, st>>>(attn, ref, (int64_t) elems, out);
++            float h[2] = {0, 0};
++            cudaMemcpyAsync(h, out, 8, cudaMemcpyDeviceToHost, st);
++            cudaStreamSynchronize(st);
++            std::fprintf(stderr, "strata pa_f32 check: %lld queries, max |fp32 - v1| %.3g, max |v1| %.3g\n", (long long) n_q, h[0], h[1]);
++        }
++        cudaFree(ref);
++        cudaFree(out);
++        cudaGetLastError();
++    }
++    return true;
++}
++}  // namespace
++
+ bool qsa_prompt_attn_batch(const float* q, const QsaAttnPools& pools, const int32_t* ids, const int32_t* steps,
+                            int64_t cap, const QsaShapes& s, float* attn, int64_t n_q, void* stream) {
+     if (n_q <= 0) return true;
+@@ -6287,6 +6502,8 @@ bool qsa_prompt_attn_batch(const float* q, const QsaAttnPools& pools, const int3
+     }
+     if (pools.k_q != nullptr) {
+         if (!pools.v_q || !pools.k_scale || !pools.v_scale) return false;
++        // Kairos: a card without tensor cores (GTX 16) runs the FP32 kernel above (STRATA_PA_F32=0: v1 as before)
++        if (!volta && !qsa_pools_fp8(pools) && pa_f32_wanted() && launch_f32(q, pools, ids, steps, cap, s, attn, n_q, st)) return true;
+         // STRATA_PROMPT_ATTN_V1=1 (debug): the first version, same accuracy, another summation order - the control
+         // for how far the model amplifies an FP32-level change.  Turing always takes it: v2's cp.async does not
+         // exist before sm_80.
