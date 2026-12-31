@@ -11,10 +11,12 @@ import runpy
 import sys
 
 NAME = re.compile(r"(?<![\w\\/.-])Strata(?![\w\\/]|\.\w| (?:engine|Control)\b)")
-COMMAND = re.compile(r"(?<![\w\\/.-])strata(?= (?:\[|-|[a-z]))")
+TITLE = re.compile(r"\bSTRATA(?=  )")                 # the heading of a full-screen view
+COMMAND = re.compile(r"(?<![\w\\/.-])strata(?=:? (?:\[|-|[a-z]))")
 
 
 def rebrand(text):
+    text = TITLE.sub("KAIROS", text)
     return COMMAND.sub("kairos", NAME.sub("Kairos", text)) if "trata" in text else text
 
 

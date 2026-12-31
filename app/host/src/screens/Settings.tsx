@@ -19,12 +19,15 @@ import { CompactionSetting } from '../components/CompactionSetting';
 import { ContextOptimizerSetting } from '../components/ContextOptimizerSetting';
 import { RamReserveSetting } from '../components/RamReserveSetting';
 import { HelperLimitSetting } from '../components/HelperLimitSetting';
+import { HelpersSetting } from '../components/HelpersSetting';
+import { ConversationLimitSetting } from '../components/ConversationLimitSetting';
+import { MemorySetting } from '../components/MemorySetting';
 import { ChatDefaultsSetting } from '../components/ChatDefaultsSetting';
 import { LANGUAGES } from '../lib/i18n';
 import { setLanguage, setWhileBusy } from '../lib/store';
 import { UserRulesSetting } from '../components/UserRules';
 import { CONTENT_FONT_RANGE, setContentFontSize, setDensity, setReplyWidth, setFocus, setMotion, setShortcuts, setTheme, setTransparency, setUiScale, UI_SCALES, useStore, setSettingsSection } from '../lib/store';
-const PANELS = [{ name: 'Appearance', icon: 'sun', sections: ['General', 'Reading & focus'] }, { name: 'Models', icon: 'models', sections: [] }, { name: 'Context and memory', icon: 'memory', sections: ['Chat context', 'System RAM'] }, { name: 'Tools', icon: 'tool', sections: [] }, { name: 'Storage', icon: 'disk', sections: ['Storage'] }, { name: 'About', icon: 'info', sections: ['About', 'Update', 'Privacy'] }] as const;
+const PANELS = [{ name: 'Appearance', icon: 'sun', sections: ['General', 'Reading & focus'] }, { name: 'Models', icon: 'models', sections: [] }, { name: 'Context and memory', icon: 'memory', sections: ['Memory', 'Chat context', 'System RAM'] }, { name: 'Tools', icon: 'tool', sections: [] }, { name: 'Storage', icon: 'disk', sections: ['Storage'] }, { name: 'About', icon: 'info', sections: ['About', 'Update', 'Privacy'] }] as const;
 const panelId = (name: typeof PANELS[number]['name']) => name.replaceAll(' ', '-');
 export function SettingsScreen() {
     const prefs = useStore(s => s);
@@ -60,6 +63,9 @@ export function SettingsScreen() {
         { section: 'Chat context', label: 'Spread prompt cache checkpoints', hint: 'Passes --prompt-cache-spread to local models so saved checkpoints thin out back through long conversations instead of clustering at the end. Uses the same RAM and cuts compaction re-read time on hybrid models. Applies the next time a model loads.', aliases: 'prompt cache spread compaction hybrid gyro prefill checkpoints memory', advanced: true, control: <PromptCacheSpreadSetting /> },
         { section: 'Chat context', label: 'Context Optimizer (experimental)', hint: 'Let a small local model select excerpts from older assistant messages and tool results when the coding assistant makes room. Off by default. Standard summarization takes over if the selection fails.', aliases: 'compaction context window history memory local model', advanced: true, control: <ContextOptimizerSetting /> },
         { section: 'System RAM', label: 'RAM to keep free (GiB) (experimental)', hint: 'Keep system RAM available when loading local models. Applies to all profiles the next time they load.', aliases: 'ram headroom free memory model weights cache keep reserve', control: <RamReserveSetting /> },
+        { section: 'Memory', label: 'Memory of earlier chats', hint: '', aliases: 'memory remember recall search earlier chats history past conversations forget embedding rerank index', control: <MemorySetting /> },
+        { section: 'General', label: 'Conversations at once', hint: '', aliases: 'conversations chats at once same time parallel limit queue wait concurrent slow speed tokens', control: <ConversationLimitSetting /> },
+        { section: 'General', label: 'Helpers', hint: 'Lets the assistant start helpers that work on parts of a task at the same time.', aliases: 'helper subagent online openrouter experiential labs spending limit money cost budget internet', control: <HelpersSetting /> },
         { section: 'General', label: 'Helper time limit', hint: 'Stops a helper that keeps working longer than this. Off lets helpers run as long as they need.', aliases: 'helper subagent agent time limit timeout stop long running minutes hours', advanced: true, control: <HelperLimitSetting /> },
         { section: 'General', label: 'New chats', hint: 'What every new conversation starts with: how much it may do on its own, how deeply it thinks, and how long one answer may be. A conversation you are already in keeps its own choice.', aliases: 'default mode permission bypass plan manual thinking reasoning effort budget tokens limit', control: <ChatDefaultsSetting /> },
         { section: 'Reading & focus', label: 'Font', hint: 'Choose an installed font for the interface and conversations.', control: <FontChoice /> },

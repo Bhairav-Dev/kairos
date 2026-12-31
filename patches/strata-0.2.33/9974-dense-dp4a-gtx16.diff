@@ -1,0 +1,492 @@
+diff --git a/engine/CMakeLists.txt b/engine/CMakeLists.txt
+index 608b7fe9f12..f38578aae42 100644
+--- a/engine/CMakeLists.txt
++++ b/engine/CMakeLists.txt
+@@ -678,6 +678,11 @@ if(STRATA_BUILD_TESTS)
+   target_include_directories(switch_point_rule_test PRIVATE include)
+   add_test(NAME switch_point_rule_test COMMAND switch_point_rule_test)
+ 
++  # STRATA_PREFILL_DENSE_DP4A (on by default for GTX 16xx non-TC sm_75, opt-in =1 on sm_61+, =0 off): header-only rule
++  add_executable(dense_dp4a_rule_test tests/prefill/dense_dp4a_rule_test.cpp)
++  target_include_directories(dense_dp4a_rule_test PRIVATE include)
++  add_test(NAME dense_dp4a_rule_test COMMAND dense_dp4a_rule_test)
++
+   # whether the CUDA fused prompt kernels take the Gyro trellis experts by default (STRATA_PF_FUSED_TQ unset: the sm_86 cards with 80+ SMs; =1 any card; =0 off): the pure
+   # rule, pinned for every card class (header-only, no GPU)
+   add_executable(fused_tq_default_test tests/prefill/fused_tq_default_test.cpp)
+diff --git a/engine/include/strata/prefill/dense_dp4a_rule.hpp b/engine/include/strata/prefill/dense_dp4a_rule.hpp
+new file mode 100644
+index 00000000000..a515f155362
+--- /dev/null
++++ b/engine/include/strata/prefill/dense_dp4a_rule.hpp
+@@ -0,0 +1,68 @@
++// include/strata/prefill/dense_dp4a_rule.hpp - pure dispatch rule for the CUDA __dp4a dense prefill
++// GEMM path (Q8_0 / Q4_K / Q5_K / Q6_K) targeting non-Tensor-Core GPUs with hardware __dp4a.
++//
++// Auto-enabled ONLY on measured non-Tensor-Core Turing sm_75 cards (GTX 16xx / TU116-TU117).
++// Other non-TC sm_61+ cards (e.g. Pascal GTX 10xx / Tesla P40, Quadro T400..T2000) can opt in via
++// STRATA_PREFILL_DENSE_DP4A=1. All Tensor-Core GPUs (RTX 20xx+, Tesla T4/V100/A100/H100) stay OFF
++// by default so cuBLAS / Tensor Core paths remain byte-identical.
++//
++// Override: STRATA_PREFILL_DENSE_DP4A=0 disables everywhere; =1 forces on any sm_61+ CUDA card.
++// Pure header: no CUDA, no environment reads (caller passes env text and device properties).
++#pragma once
++
++#include <cctype>
++#include <cstddef>
++#include <cstdint>
++#include <cstring>
++
++namespace strata::prefill::dense_dp4a {
++
++inline int parse_env(const char* v) noexcept {
++    if (v == nullptr || v[0] == 0) return -1;
++    return (v[0] == '0' && v[1] == 0) ? 0 : 1;
++}
++
++inline bool contains_ci(const char* hay, const char* needle) noexcept {
++    if (hay == nullptr || needle == nullptr || needle[0] == 0) return false;
++    const size_t nlen = std::strlen(needle);
++    for (const char* p = hay; *p != 0; ++p) {
++        size_t i = 0;
++        while (i < nlen && p[i] != 0 &&
++               std::tolower(static_cast<unsigned char>(p[i])) ==
++                   std::tolower(static_cast<unsigned char>(needle[i]))) {
++            ++i;
++        }
++        if (i == nlen) return true;
++    }
++    return false;
++}
++
++inline bool is_gtx16_name(const char* gpu_name) noexcept {
++    if (gpu_name == nullptr || gpu_name[0] == 0) return false;
++    if (contains_ci(gpu_name, "RTX") || contains_ci(gpu_name, "TITAN")) return false;
++    return contains_ci(gpu_name, "GTX 16") || contains_ci(gpu_name, "GTX16");
++}
++
++inline bool card_default(int cc_major, int cc_minor, const char* gpu_name) noexcept {
++    return (cc_major == 7 && cc_minor == 5) && is_gtx16_name(gpu_name);
++}
++
++inline bool enabled(int env_state, int cc_major, int cc_minor, const char* gpu_name) noexcept {
++    const int cc = cc_major * 10 + cc_minor;
++    if (cc < 61) return false;                                        // __dp4a requires sm_61+
++    if (env_state == 0) return false;
++    if (env_state == 1) return true;
++    return card_default(cc_major, cc_minor, gpu_name);
++}
++
++inline bool shape_ok(int ggml_type, int64_t T, int64_t N, int64_t K, int64_t ldx) noexcept {
++    if (T < 32 || N <= 0 || K <= 0) return false;
++    if (ldx != 0 && ldx != K) return false;
++    if ((K % 32) != 0) return false;
++    if (ggml_type == 8) return true;                                  // Q8_0
++    if (ggml_type == 12 || ggml_type == 13 || ggml_type == 14)        // Q4_K / Q5_K / Q6_K
++        return (K % 256) == 0;
++    return false;
++}
++
++}  // namespace strata::prefill::dense_dp4a
+diff --git a/engine/src/prefill/dense_dp4a.cuh b/engine/src/prefill/dense_dp4a.cuh
+new file mode 100644
+index 00000000000..4b130fe58cd
+--- /dev/null
++++ b/engine/src/prefill/dense_dp4a.cuh
+@@ -0,0 +1,316 @@
++// src/prefill/dense_dp4a.cuh - Tiled 64x64x32 __dp4a dense prefill GEMM for non-TC CUDA GPUs (sm_61 / TU116 / TU117).
++#pragma once
++
++#if !defined(__HIPCC__)
++#include "strata/prefill/dense_dp4a_rule.hpp"
++
++#include <cuda_fp16.h>
++#include <cuda_runtime.h>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++
++namespace strata::prefill::dense_dp4a {
++
++__global__ void __launch_bounds__(256) quantize_f16_to_q8_dense_kernel(
++    const uint16_t* __restrict__ X_f16,
++    int8_t*         __restrict__ X_q8,
++    float*          __restrict__ X_sc,
++    float*          __restrict__ X_sum,
++    int64_t total_blocks
++) {
++    const int64_t blk = ((int64_t)blockIdx.x * blockDim.x + threadIdx.x) >> 5;
++    if (blk >= total_blocks) return;
++    const int lane = threadIdx.x & 31;
++    const uint16_t h_raw = X_f16[blk * 32 + lane];
++    const float v = __half2float(*reinterpret_cast<const __half*>(&h_raw));
++    float amax = fabsf(v);
++    float sum_v = v;
++    #pragma unroll
++    for (int off = 16; off > 0; off >>= 1) {
++        amax  = fmaxf(amax,  __shfl_xor_sync(0xffffffffu, amax,  off));
++        sum_v += __shfl_xor_sync(0xffffffffu, sum_v, off);
++    }
++    const float sc  = amax > 0.0f ? (amax / 127.0f) : 0.0f;
++    const float inv = amax > 0.0f ? (127.0f / amax) : 0.0f;
++    int q = __float2int_rn(v * inv);
++    q = max(-127, min(127, q));
++    X_q8[blk * 32 + lane] = (int8_t)q;
++    if (lane == 0) {
++        X_sc[blk] = sc;
++        X_sum[blk] = sum_v;
++    }
++}
++
++__device__ __forceinline__ void get_scale_min_k4_dev(int j, const uint8_t* q, int& d, int& m) {
++    if (j < 4) {
++        d = q[j] & 63;
++        m = q[j + 4] & 63;
++    } else {
++        d = (q[j + 4] & 15) | ((q[j - 4] >> 6) << 4);
++        m = (q[j + 4] >> 4) | ((q[j] >> 6) << 4);
++    }
++}
++
++template <int GTYPE>
++__global__ void __launch_bounds__(256) dense_kquant_dp4a_prefill_kernel(
++    const uint8_t* __restrict__ W_blocks,
++    const int8_t*  __restrict__ X_q8,
++    const float*   __restrict__ X_sc,
++    const float*   __restrict__ X_sum,
++    float*         __restrict__ Y,
++    int64_t T, int64_t N, int64_t K, int64_t ldy, float beta
++) {
++    const int64_t bn = (int64_t)blockIdx.x * 64;
++    const int64_t bm = (int64_t)blockIdx.y * 64;
++    const int tx = threadIdx.x;
++    const int ty = threadIdx.y;
++    const int tid = ty * 16 + tx;
++
++    const int64_t n_sub = K >> 5;
++    const size_t w_row_bytes =
++        (GTYPE == 8)  ? (size_t)n_sub * 34u :
++        (GTYPE == 12) ? (size_t)(K >> 8) * 144u :
++        (GTYPE == 13) ? (size_t)(K >> 8) * 176u :
++                        (size_t)(K >> 8) * 210u;
++
++    __shared__ int32_t sX[64][9];
++    __shared__ int32_t sW[64][9];
++    __shared__ float   sXs[64];
++    __shared__ float   sXsum[64];
++    __shared__ float   sWs[64];
++    __shared__ float   sWm[64];
++
++    float acc[4][4];
++    #pragma unroll
++    for (int i = 0; i < 4; ++i)
++        #pragma unroll
++        for (int j = 0; j < 4; ++j)
++            acc[i][j] = 0.0f;
++
++    const int r_load = tid >> 2;
++    const int c_load = (tid & 3) << 1;
++    const int64_t m_row = bm + r_load;
++    const int64_t n_row = bn + r_load;
++
++    for (int64_t sub = 0; sub < n_sub; ++sub) {
++        if (m_row < T) {
++            const int32_t* xptr = reinterpret_cast<const int32_t*>(X_q8 + (size_t)m_row * (size_t)K + (size_t)(sub << 5));
++            sX[r_load][c_load]     = xptr[c_load];
++            sX[r_load][c_load + 1] = xptr[c_load + 1];
++            if (c_load == 0) {
++                sXs[r_load] = X_sc[(size_t)m_row * (size_t)n_sub + (size_t)sub];
++                if (GTYPE == 12 || GTYPE == 13)
++                    sXsum[r_load] = X_sum[(size_t)m_row * (size_t)n_sub + (size_t)sub];
++            }
++        } else {
++            sX[r_load][c_load]     = 0;
++            sX[r_load][c_load + 1] = 0;
++            if (c_load == 0) { sXs[r_load] = 0.0f; sXsum[r_load] = 0.0f; }
++        }
++
++        if (n_row < N) {
++            if constexpr (GTYPE == 8) {
++                const uint8_t* blk = W_blocks + (size_t)n_row * w_row_bytes + (size_t)sub * 34u;
++                if (c_load == 0) {
++                    uint16_t d_raw = *reinterpret_cast<const uint16_t*>(blk);
++                    sWs[r_load] = __half2float(*reinterpret_cast<const __half*>(&d_raw));
++                }
++                const uint16_t* q16 = reinterpret_cast<const uint16_t*>(blk + 2 + c_load * 4);
++                sW[r_load][c_load]     = (int32_t)((uint32_t)q16[0] | ((uint32_t)q16[1] << 16));
++                sW[r_load][c_load + 1] = (int32_t)((uint32_t)q16[2] | ((uint32_t)q16[3] << 16));
++            } else if constexpr (GTYPE == 12 || GTYPE == 13) {
++                const int64_t sb = sub >> 3;
++                const int ib = (int)(sub & 7);
++                const int g = ib >> 1;
++                const int is_hi = ib & 1;
++                const uint8_t* blk = W_blocks + (size_t)n_row * w_row_bytes + (size_t)sb * (GTYPE == 12 ? 144u : 176u);
++                if (c_load == 0) {
++                    uint16_t d_raw  = (uint16_t)blk[0] | ((uint16_t)blk[1] << 8);
++                    uint16_t dm_raw = (uint16_t)blk[2] | ((uint16_t)blk[3] << 8);
++                    int sc = 0, mn = 0;
++                    get_scale_min_k4_dev(ib, blk + 4, sc, mn);
++                    sWs[r_load] = __half2float(*reinterpret_cast<const __half*>(&d_raw))  * (float)sc;
++                    sWm[r_load] = __half2float(*reinterpret_cast<const __half*>(&dm_raw)) * (float)mn;
++                }
++                const uint8_t* qs = blk + (GTYPE == 12 ? 16 : 48) + g * 32 + c_load * 4;
++                const uint8_t* qh = blk + 16 + c_load * 4;
++                uint32_t v0 = 0, v1 = 0;
++                #pragma unroll
++                for (int k = 0; k < 4; ++k) {
++                    uint32_t b0 = is_hi ? (qs[k] >> 4) : (qs[k] & 15u);
++                    uint32_t b1 = is_hi ? (qs[k + 4] >> 4) : (qs[k + 4] & 15u);
++                    if constexpr (GTYPE == 13) {
++                        b0 |= (((uint32_t)qh[k]     >> ib) & 1u) << 4;
++                        b1 |= (((uint32_t)qh[k + 4] >> ib) & 1u) << 4;
++                    }
++                    v0 |= (b0 << (8 * k));
++                    v1 |= (b1 << (8 * k));
++                }
++                sW[r_load][c_load]     = (int32_t)v0;
++                sW[r_load][c_load + 1] = (int32_t)v1;
++            } else if constexpr (GTYPE == 14) {
++                const int64_t sb = sub >> 3;
++                const int ib = (int)(sub & 7);
++                const int n_half = ib >> 2;
++                const int q_part = ib & 3;
++                const uint8_t* blk = W_blocks + (size_t)n_row * w_row_bytes + (size_t)sb * 210u;
++                if (c_load == 0) {
++                    uint16_t d_raw = (uint16_t)blk[208] | ((uint16_t)blk[209] << 8);
++                    float d = __half2float(*reinterpret_cast<const __half*>(&d_raw));
++                    const int8_t* sc = reinterpret_cast<const int8_t*>(blk + 192);
++                    int s_idx = 8 * n_half + 2 * q_part;
++                    sWs[r_load] = d * (float)sc[s_idx];
++                    sWm[r_load] = d * (float)sc[s_idx + 1];
++                }
++                const uint8_t* ql = blk + 64 * n_half + ((q_part & 1) ? 32 : 0) + c_load * 4;
++                const uint8_t* qh = blk + 128 + 32 * n_half + c_load * 4;
++                const int hi_nibble = (q_part >= 2) ? 4 : 0;
++                const int qh_shift = 2 * q_part;
++                uint32_t v0 = 0, v1 = 0;
++                #pragma unroll
++                for (int k = 0; k < 4; ++k) {
++                    int8_t w0 = (int8_t)((((ql[k]     >> hi_nibble) & 15) | (((qh[k]     >> qh_shift) & 3) << 4)) - 32);
++                    int8_t w1 = (int8_t)((((ql[k + 4] >> hi_nibble) & 15) | (((qh[k + 4] >> qh_shift) & 3) << 4)) - 32);
++                    v0 |= ((uint32_t)(uint8_t)w0) << (8 * k);
++                    v1 |= ((uint32_t)(uint8_t)w1) << (8 * k);
++                }
++                sW[r_load][c_load]     = (int32_t)v0;
++                sW[r_load][c_load + 1] = (int32_t)v1;
++            }
++        } else {
++            sW[r_load][c_load]     = 0;
++            sW[r_load][c_load + 1] = 0;
++            if (c_load == 0) { sWs[r_load] = 0.0f; sWm[r_load] = 0.0f; }
++        }
++        __syncthreads();
++
++        if constexpr (GTYPE == 14) {
++            int32_t iacc0[4][4] = {{0,0,0,0},{0,0,0,0},{0,0,0,0},{0,0,0,0}};
++            int32_t iacc1[4][4] = {{0,0,0,0},{0,0,0,0},{0,0,0,0},{0,0,0,0}};
++            #pragma unroll
++            for (int k4 = 0; k4 < 4; ++k4) {
++                int32_t a0 = sX[ty * 4 + 0][k4], a1 = sX[ty * 4 + 1][k4], a2 = sX[ty * 4 + 2][k4], a3 = sX[ty * 4 + 3][k4];
++                int32_t b0 = sW[tx * 4 + 0][k4], b1 = sW[tx * 4 + 1][k4], b2 = sW[tx * 4 + 2][k4], b3 = sW[tx * 4 + 3][k4];
++                iacc0[0][0] = __dp4a(a0, b0, iacc0[0][0]); iacc0[0][1] = __dp4a(a0, b1, iacc0[0][1]); iacc0[0][2] = __dp4a(a0, b2, iacc0[0][2]); iacc0[0][3] = __dp4a(a0, b3, iacc0[0][3]);
++                iacc0[1][0] = __dp4a(a1, b0, iacc0[1][0]); iacc0[1][1] = __dp4a(a1, b1, iacc0[1][1]); iacc0[1][2] = __dp4a(a1, b2, iacc0[1][2]); iacc0[1][3] = __dp4a(a1, b3, iacc0[1][3]);
++                iacc0[2][0] = __dp4a(a2, b0, iacc0[2][0]); iacc0[2][1] = __dp4a(a2, b1, iacc0[2][1]); iacc0[2][2] = __dp4a(a2, b2, iacc0[2][2]); iacc0[2][3] = __dp4a(a2, b3, iacc0[2][3]);
++                iacc0[3][0] = __dp4a(a3, b0, iacc0[3][0]); iacc0[3][1] = __dp4a(a3, b1, iacc0[3][1]); iacc0[3][2] = __dp4a(a3, b2, iacc0[3][2]); iacc0[3][3] = __dp4a(a3, b3, iacc0[3][3]);
++            }
++            #pragma unroll
++            for (int k4 = 4; k4 < 8; ++k4) {
++                int32_t a0 = sX[ty * 4 + 0][k4], a1 = sX[ty * 4 + 1][k4], a2 = sX[ty * 4 + 2][k4], a3 = sX[ty * 4 + 3][k4];
++                int32_t b0 = sW[tx * 4 + 0][k4], b1 = sW[tx * 4 + 1][k4], b2 = sW[tx * 4 + 2][k4], b3 = sW[tx * 4 + 3][k4];
++                iacc1[0][0] = __dp4a(a0, b0, iacc1[0][0]); iacc1[0][1] = __dp4a(a0, b1, iacc1[0][1]); iacc1[0][2] = __dp4a(a0, b2, iacc1[0][2]); iacc1[0][3] = __dp4a(a0, b3, iacc1[0][3]);
++                iacc1[1][0] = __dp4a(a1, b0, iacc1[1][0]); iacc1[1][1] = __dp4a(a1, b1, iacc1[1][1]); iacc1[1][2] = __dp4a(a1, b2, iacc1[1][2]); iacc1[1][3] = __dp4a(a1, b3, iacc1[1][3]);
++                iacc1[2][0] = __dp4a(a2, b0, iacc1[2][0]); iacc1[2][1] = __dp4a(a2, b1, iacc1[2][1]); iacc1[2][2] = __dp4a(a2, b2, iacc1[2][2]); iacc1[2][3] = __dp4a(a2, b3, iacc1[2][3]);
++                iacc1[3][0] = __dp4a(a3, b0, iacc1[3][0]); iacc1[3][1] = __dp4a(a3, b1, iacc1[3][1]); iacc1[3][2] = __dp4a(a3, b2, iacc1[3][2]); iacc1[3][3] = __dp4a(a3, b3, iacc1[3][3]);
++            }
++            const float xs0 = sXs[ty * 4 + 0], xs1 = sXs[ty * 4 + 1], xs2 = sXs[ty * 4 + 2], xs3 = sXs[ty * 4 + 3];
++            #pragma unroll
++            for (int j = 0; j < 4; ++j) {
++                const float ws0 = sWs[tx * 4 + j];
++                const float ws1 = sWm[tx * 4 + j];
++                acc[0][j] += xs0 * ((float)iacc0[0][j] * ws0 + (float)iacc1[0][j] * ws1);
++                acc[1][j] += xs1 * ((float)iacc0[1][j] * ws0 + (float)iacc1[1][j] * ws1);
++                acc[2][j] += xs2 * ((float)iacc0[2][j] * ws0 + (float)iacc1[2][j] * ws1);
++                acc[3][j] += xs3 * ((float)iacc0[3][j] * ws0 + (float)iacc1[3][j] * ws1);
++            }
++        } else {
++            int32_t iacc[4][4] = {{0,0,0,0},{0,0,0,0},{0,0,0,0},{0,0,0,0}};
++            #pragma unroll
++            for (int k4 = 0; k4 < 8; ++k4) {
++                int32_t a0 = sX[ty * 4 + 0][k4], a1 = sX[ty * 4 + 1][k4], a2 = sX[ty * 4 + 2][k4], a3 = sX[ty * 4 + 3][k4];
++                int32_t b0 = sW[tx * 4 + 0][k4], b1 = sW[tx * 4 + 1][k4], b2 = sW[tx * 4 + 2][k4], b3 = sW[tx * 4 + 3][k4];
++                iacc[0][0] = __dp4a(a0, b0, iacc[0][0]); iacc[0][1] = __dp4a(a0, b1, iacc[0][1]); iacc[0][2] = __dp4a(a0, b2, iacc[0][2]); iacc[0][3] = __dp4a(a0, b3, iacc[0][3]);
++                iacc[1][0] = __dp4a(a1, b0, iacc[1][0]); iacc[1][1] = __dp4a(a1, b1, iacc[1][1]); iacc[1][2] = __dp4a(a1, b2, iacc[1][2]); iacc[1][3] = __dp4a(a1, b3, iacc[1][3]);
++                iacc[2][0] = __dp4a(a2, b0, iacc[2][0]); iacc[2][1] = __dp4a(a2, b1, iacc[2][1]); iacc[2][2] = __dp4a(a2, b2, iacc[2][2]); iacc[2][3] = __dp4a(a2, b3, iacc[2][3]);
++                iacc[3][0] = __dp4a(a3, b0, iacc[3][0]); iacc[3][1] = __dp4a(a3, b1, iacc[3][1]); iacc[3][2] = __dp4a(a3, b2, iacc[3][2]); iacc[3][3] = __dp4a(a3, b3, iacc[3][3]);
++            }
++            const float xs0 = sXs[ty * 4 + 0], xs1 = sXs[ty * 4 + 1], xs2 = sXs[ty * 4 + 2], xs3 = sXs[ty * 4 + 3];
++            const float xm0 = (GTYPE == 12 || GTYPE == 13) ? sXsum[ty * 4 + 0] : 0.0f;
++            const float xm1 = (GTYPE == 12 || GTYPE == 13) ? sXsum[ty * 4 + 1] : 0.0f;
++            const float xm2 = (GTYPE == 12 || GTYPE == 13) ? sXsum[ty * 4 + 2] : 0.0f;
++            const float xm3 = (GTYPE == 12 || GTYPE == 13) ? sXsum[ty * 4 + 3] : 0.0f;
++            #pragma unroll
++            for (int j = 0; j < 4; ++j) {
++                const float ws = sWs[tx * 4 + j];
++                const float wm = (GTYPE == 12 || GTYPE == 13) ? sWm[tx * 4 + j] : 0.0f;
++                acc[0][j] += (float)iacc[0][j] * (xs0 * ws) - xm0 * wm;
++                acc[1][j] += (float)iacc[1][j] * (xs1 * ws) - xm1 * wm;
++                acc[2][j] += (float)iacc[2][j] * (xs2 * ws) - xm2 * wm;
++                acc[3][j] += (float)iacc[3][j] * (xs3 * ws) - xm3 * wm;
++            }
++        }
++        __syncthreads();
++    }
++
++    #pragma unroll
++    for (int i = 0; i < 4; ++i) {
++        const int64_t m = bm + ty * 4 + i;
++        if (m >= T) continue;
++        #pragma unroll
++        for (int j = 0; j < 4; ++j) {
++            const int64_t n = bn + tx * 4 + j;
++            if (n >= N) continue;
++            const size_t idx = (size_t)m * (size_t)ldy + (size_t)n;
++            if (beta == 0.0f) Y[idx] = acc[i][j];
++            else Y[idx] = acc[i][j] + beta * Y[idx];
++        }
++    }
++}
++
++// Per-device cached enable check (safe on multi-GPU systems mixing TC and non-TC cards)
++inline bool active_on_current_device() {
++    static int per_dev[16] = {0}; // 0 = unknown, 1 = on, -1 = off
++    int dev = 0;
++    if (cudaGetDevice(&dev) != cudaSuccess || dev < 0 || dev >= 16) return false;
++    if (per_dev[dev] != 0) return per_dev[dev] == 1;
++    cudaDeviceProp prop{};
++    if (cudaGetDeviceProperties(&prop, dev) != cudaSuccess) {
++        per_dev[dev] = -1;
++        return false;
++    }
++    const int env = parse_env(std::getenv("STRATA_PREFILL_DENSE_DP4A"));
++    const bool on = enabled(env, prop.major, prop.minor, prop.name);
++    per_dev[dev] = on ? 1 : -1;
++    if (on) {
++        std::fprintf(stderr,
++            "strata prefill: dense dp4a ON for CUDA%d (%s, sm_%d%d); STRATA_PREFILL_DENSE_DP4A=0 turns it off\n",
++            dev, prop.name, prop.major, prop.minor);
++    }
++    return on;
++}
++
++inline bool try_run(const uint16_t* X, int ggml_type, const void* W_blocks, float* Y,
++                    int64_t T, int64_t N, int64_t K, int64_t ldy, float beta, int64_t ldx,
++                    void* scratch, int64_t scratch_elems, void* stream) {
++    if (!active_on_current_device() || !shape_ok(ggml_type, T, N, K, ldx)) return false;
++    const size_t q8_bytes    = (((size_t)T * (size_t)K) + 255u) & ~size_t(255u);
++    const size_t sc_bytes    = (((size_t)T * (size_t)(K / 32) * sizeof(float)) + 255u) & ~size_t(255u);
++    const size_t sum_bytes   = sc_bytes;
++    const size_t avail_bytes = (size_t)scratch_elems * 2u;
++    if (q8_bytes + sc_bytes + sum_bytes > avail_bytes) return false;
++
++    auto* base  = reinterpret_cast<uint8_t*>(scratch);
++    auto* x_q8  = reinterpret_cast<int8_t*>(base);
++    auto* x_sc  = reinterpret_cast<float*>(base + q8_bytes);
++    auto* x_sum = reinterpret_cast<float*>(base + q8_bytes + sc_bytes);
++    const int64_t total_blocks = T * (K / 32);
++    const unsigned q_grid = (unsigned)((total_blocks + 7) / 8);
++    const cudaStream_t cs = static_cast<cudaStream_t>(stream);
++    quantize_f16_to_q8_dense_kernel<<<q_grid, 256, 0, cs>>>(X, x_q8, x_sc, x_sum, total_blocks);
++
++    const int64_t out_ldy = ldy > 0 ? ldy : N;
++    const dim3 grid((unsigned)((N + 63) / 64), (unsigned)((T + 63) / 64));
++    const dim3 block(16, 16);
++    const auto* wb = reinterpret_cast<const uint8_t*>(W_blocks);
++    if (ggml_type == 8)       dense_kquant_dp4a_prefill_kernel<8> <<<grid, block, 0, cs>>>(wb, x_q8, x_sc, x_sum, Y, T, N, K, out_ldy, beta);
++    else if (ggml_type == 12) dense_kquant_dp4a_prefill_kernel<12><<<grid, block, 0, cs>>>(wb, x_q8, x_sc, x_sum, Y, T, N, K, out_ldy, beta);
++    else if (ggml_type == 13) dense_kquant_dp4a_prefill_kernel<13><<<grid, block, 0, cs>>>(wb, x_q8, x_sc, x_sum, Y, T, N, K, out_ldy, beta);
++    else                      dense_kquant_dp4a_prefill_kernel<14><<<grid, block, 0, cs>>>(wb, x_q8, x_sc, x_sum, Y, T, N, K, out_ldy, beta);
++    return cudaGetLastError() == cudaSuccess;
++}
++
++}  // namespace strata::prefill::dense_dp4a
++#endif
+diff --git a/engine/src/prefill/gemm.cu b/engine/src/prefill/gemm.cu
+index a0aa3a87a34..fa3191b3b81 100644
+--- a/engine/src/prefill/gemm.cu
++++ b/engine/src/prefill/gemm.cu
+@@ -1,5 +1,8 @@
+ // src/prefill/gemm.cu - see include/strata/prefill/gemm.hpp.
+ #include "strata/prefill/gemm.hpp"
++#if !defined(__HIPCC__)
++#include "dense_dp4a.cuh"
++#endif
+ #include "strata/kernels/dequant_bf16.hpp"
+ #include "strata/core/arch_defaults.hpp"   // prompt_f16_resolve (inline)
+ #include "strata/core/emulate.hpp"
+@@ -1729,6 +1732,13 @@ void Gemm::native(const uint16_t* X, int ggml_type, const void* W_blocks, float*
+ #if defined(STRATA_PREFILL_MMQ) && defined(__HIPCC__)
+     if (beta == 0.0f && (ldx == 0 || ldx == K) && native_mmq(X, ggml_type, W_blocks, Y, T, N, K, ldy)) return;
+ #endif
++#if !defined(__HIPCC__)
++    if (strata::prefill::dense_dp4a::try_run(X, ggml_type, W_blocks, Y, T, N, K, ldy, beta, ldx,
++                                             scratch_, scratch_elems_, stream_)) {
++        if (side_scratch_) (void) cudaEventRecord((cudaEvent_t) side_free_[0], (cudaStream_t) stream_);
++        return;
++    }
++#endif
+ #if !defined(__HIPCC__)
+     if (ggml_type == 40 && (ldx == 0 || ldx == K) &&
+         strata::prefill::dense_fp4_tc::gemm_f16_nvfp4(X, W_blocks, Y, T, N, K, ldy, beta, stream_)) {
+diff --git a/engine/tests/prefill/dense_dp4a_rule_test.cpp b/engine/tests/prefill/dense_dp4a_rule_test.cpp
+new file mode 100644
+index 00000000000..17f3376efdb
+--- /dev/null
++++ b/engine/tests/prefill/dense_dp4a_rule_test.cpp
+@@ -0,0 +1,47 @@
++#include "strata/prefill/dense_dp4a_rule.hpp"
++#include <cassert>
++#include <cstdio>
++
++int main() {
++    using namespace strata::prefill::dense_dp4a;
++
++    // Measured non-TC Turing sm_75 cards (GTX 16xx) -> auto ON
++    assert(enabled(-1, 7, 5, "NVIDIA GeForce GTX 1660 SUPER"));
++    assert(enabled(-1, 7, 5, "NVIDIA GeForce GTX 1660 Ti"));
++    assert(enabled(-1, 7, 5, "NVIDIA GeForce GTX 1650"));
++
++    // Tensor-Core sm_75 cards -> auto OFF
++    assert(!enabled(-1, 7, 5, "NVIDIA GeForce RTX 2080 Ti"));
++    assert(!enabled(-1, 7, 5, "NVIDIA GeForce RTX 2060"));
++    assert(!enabled(-1, 7, 5, "Tesla T4"));
++    assert(!enabled(-1, 7, 5, "Quadro RTX 5000"));
++    assert(!enabled(-1, 7, 5, "NVIDIA TITAN RTX"));
++
++    // Unmeasured cards stay OFF by default (opt-in via STRATA_PREFILL_DENSE_DP4A=1 on sm_61+)
++    assert(!enabled(-1, 7, 5, "Quadro T1000"));
++    assert(enabled(1,   7, 5, "Quadro T1000"));
++    assert(!enabled(-1, 6, 1, "NVIDIA GeForce GTX 1080 Ti"));
++    assert(enabled(1,   6, 1, "NVIDIA GeForce GTX 1080 Ti"));
++    assert(!enabled(-1, 6, 0, "Tesla P100-PCIE-16GB"));
++    assert(!enabled(1,  6, 0, "Tesla P100-PCIE-16GB")); // sm_60 lacks __dp4a
++
++    // Volta / Ampere / Ada / Hopper / Blackwell -> auto OFF
++    assert(!enabled(-1, 7, 0, "Tesla V100-SXM2-32GB"));
++    assert(!enabled(-1, 8, 6, "NVIDIA GeForce RTX 3060"));
++    assert(!enabled(-1, 8, 9, "NVIDIA GeForce RTX 4090"));
++    assert(!enabled(-1, 12, 0, "NVIDIA GeForce RTX 5090"));
++
++    // Explicit env overrides
++    assert(!enabled(0, 7, 5, "NVIDIA GeForce GTX 1660 SUPER"));
++    assert(enabled(1,  8, 6, "NVIDIA GeForce RTX 3060"));
++
++    // Shape checks
++    assert(shape_ok(8, 2048, 2048, 4096, 0));
++    assert(shape_ok(13, 2048, 8192, 2048, 0));
++    assert(!shape_ok(8, 16, 2048, 4096, 0));
++    assert(!shape_ok(23, 2048, 512, 2048, 0));
++    assert(!shape_ok(8, 2048, 2048, 4096, 4160));
++
++    std::printf("dense_dp4a_rule_test: ALL PASSED\n");
++    return 0;
++}

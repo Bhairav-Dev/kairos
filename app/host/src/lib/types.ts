@@ -347,6 +347,8 @@ export interface ChatMessage {
   blocks?: import('./deliverables').MessageBlock[];
   /** The saved skills this reply used (the line under the answer), in the order they were loaded. */
   skills?: { name: string; description: string }[];
+  /** Earlier chats Kairos's memory added to the message behind this answer (server/memory/): where and when, best match first. */
+  recalled?: { chat: string; msg: string; at: string | null; title: string | null; score: number }[];
   /** Files the assistant made or changed in this reply, one card each. */
   deliverables?: import('./deliverables').Deliverable[];
   /** A line from the app itself (for example from /loop), never sent to the model. */
@@ -511,7 +513,7 @@ export interface Session {
   tokensIn: number;
   tokensOut: number;
   pinned?: boolean;
-  /** Put away without deleting immediately; archived chats are automatically removed after 7 days. */
+  /** Put away out of the list; Kairos keeps archived chats (they feed its memory) until the person deletes them. */
   archived?: boolean;
   /** ISO timestamp when this conversation was archived, used for 7-day automatic removal. */
   archivedAt?: string;

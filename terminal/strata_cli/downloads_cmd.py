@@ -29,6 +29,10 @@ def add_parsers(sp) -> None:
     add.add_argument("--optional", action="store_true", help="also the optional files (picture reader, draft layer, Loop)")
     add.add_argument("--owner-pid", type=int, default=None, help="stop the downloads when this process ends (the app host)")
     add.add_argument("--output", choices=("human", "json"), default="human")
+    fetch = ds.add_parser("fetch", help=argparse.SUPPRESS)          # Kairos's model library: {"title", "files": [{name, to, bytes, sha256, url}]} as a file
+    fetch.add_argument("spec", metavar="SPEC.json")
+    fetch.add_argument("--owner-pid", type=int, default=None)
+    fetch.add_argument("--output", choices=("human", "json"), default="human")
     for name in ("pause", "resume", "cancel"):
         one = ds.add_parser(name, help=f"{name} one download")
         one.add_argument("id")
@@ -82,6 +86,18 @@ def run(a: argparse.Namespace) -> int:
     if cmd == "list":
         listing = svc.list_items()
         return out(listing, words(listing))
+    if cmd == "fetch":
+        from pathlib import Path
+        from strata_control import download_files
+        try:
+            spec = json.loads(Path(a.spec).read_text(encoding="utf-8"))
+            files = spec["files"]
+            if not files or not all(download_files.own_url(f) and Path(f["to"]).is_absolute() and f["name"] for f in files):
+                return fail("only files of a Hugging Face repository can be fetched this way", 2)
+            item = svc.add(str(spec["title"])[:160], files, owner_pid=a.owner_pid)
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            return fail(f"the list of files could not be read ({type(e).__name__})", 2)
+        return out({"item": item}, f"queued: {item['title']}")
     if cmd == "add":
         from strata_control import model_scan
         scan = model_scan.scan(a.path, dest=a.dest)

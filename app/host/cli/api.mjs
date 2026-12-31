@@ -34,6 +34,8 @@ export function createApi({ base, fetcher = fetch }) {
     get: path => call('GET', path),
     post: (path, body = {}) => call('POST', path, body),
     put: (path, body, extra) => call('PUT', path, body, extra),
+    patch: (path, body = {}) => call('PATCH', path, body),
+    remove: path => call('DELETE', path),
     async up() {
       try { const s = await call('GET', '/api/health'); return s?.ok === true; } catch { return false; }
     },
@@ -66,6 +68,22 @@ export async function startApp(exe, api, { timeoutMs = 45_000, wait = ms => new 
   spawn(exe, [], { detached: true, stdio: 'ignore', cwd: dirname(exe) }).unref();
   for (const end = Date.now() + timeoutMs; Date.now() < end;) { if (await api.up()) return true; await wait(400); }
   return false;
+}
+
+/**
+ * Where the engine tools find the model the app has loaded, as the two variables they read. The app gives its model a port from 18500 up and
+ * a key of its own for every load; the tools would look at 8080 (where `kairos launch` serves) and see nothing. The key stays on this
+ * computer: it is read from the run file the app wrote for this user. Null when no model is loaded or another server was named.
+ */
+export async function loadedModelAddress(api, env = process.env) {
+  if (env.STRATA_URL || env.STRATA_CONNECTION) return null;
+  let instances;
+  try { instances = (await api.get('/api/native')).instances ?? []; } catch { return null; }
+  const model = instances.find(i => i.status === 'ready' && Number.isInteger(i.port) && /^[\w-]+$/.test(i.id ?? ''));
+  if (!model) return null;
+  let key = null;
+  try { key = JSON.parse(readFileSync(join(env.STRATA_HOME, 'data', 'native-instances', `${model.id}.json`), 'utf8')).api_key; } catch { /* the tool says that a key is needed */ }
+  return { STRATA_URL: `http://127.0.0.1:${model.port}`, ...(key ? { STRATA_API_KEY: key } : {}) };
 }
 
 /* ---- chats: the same files the window shows ---- */

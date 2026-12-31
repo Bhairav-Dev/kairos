@@ -1,0 +1,42 @@
+/* Talking with Kairos: the Talk button and the bar above the message box. */
+.voice-talk.is-on { color: var(--st-accent-text); background: var(--st-accent-tint); }
+
+.voicebar { margin: 0 0 8px; padding: 10px 12px; border: 1px solid var(--st-line); border-radius: var(--st-r-lg); background: var(--st-surface); font-size: var(--st-fs-sm); color: var(--st-ink-soft); }
+.voicebar .spacer { flex: 1; }
+.voicebar__head { display: flex; align-items: center; gap: 10px; min-height: 28px; }
+.voicebar__head strong { color: var(--st-ink); font-weight: 650; }
+.voicebar__dim { color: var(--st-ink-muted); }
+.voicebar__icon { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: var(--st-r-md); background: transparent; color: var(--st-ink-muted); cursor: pointer; }
+.voicebar__icon:hover { color: var(--st-ink); background: var(--st-surface-2); }
+.voicebar__icon[aria-pressed='true'] { color: var(--st-danger-text); }
+.voicebar__icon:focus-visible { outline: 2px solid var(--st-accent); outline-offset: 1px; }
+
+/* The orb: grows with the microphone's level, pulses while Kairos thinks, ripples while it speaks. */
+.voicebar__orb { --level: 0; flex: none; width: 14px; height: 14px; border-radius: 50%; background: var(--st-accent); opacity: 0.55;
+  transform: scale(calc(1 + var(--level) * 0.9)); transition: transform 90ms linear, opacity 160ms ease; }
+.voicebar--hearing .voicebar__orb { opacity: 1; }
+.voicebar--thinking .voicebar__orb { animation: voice-think 1.1s ease-in-out infinite; }
+.voicebar--speaking .voicebar__orb { opacity: 1; box-shadow: 0 0 0 0 var(--st-accent); animation: voice-speak 1.2s ease-out infinite; }
+.voicebar--error .voicebar__orb { background: var(--st-danger-text); }
+@keyframes voice-think { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+@keyframes voice-speak { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--st-accent) 55%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
+@media (prefers-reduced-motion: reduce) { .voicebar__orb { animation: none !important; transition: none; } }
+
+.voicebar__heard { margin: 6px 0 0 24px; color: var(--st-ink); overflow-wrap: anywhere; }
+.voicebar__heard:not(.voicebar__heard--me) { color: var(--st-ink-muted); }
+.voicebar__error { margin: 6px 0 0 24px; color: var(--st-danger-text); }
+.voicebar__text { margin: 6px 0; }
+.voicebar__parts { margin: 4px 0 8px; padding: 0; list-style: none; display: grid; gap: 3px; }
+.voicebar__parts li { display: flex; justify-content: space-between; gap: 12px; }
+.voicebar__parts li[data-state='ready'] span:first-child::before { content: '✓ '; color: var(--st-accent-text); }
+.voicebar__progress { position: relative; height: 22px; margin: 6px 0; border-radius: var(--st-r-md); background: var(--st-surface-2); overflow: hidden; }
+.voicebar__progress > div { position: absolute; inset: 0 auto 0 0; background: var(--st-accent-tint); transition: width 400ms ease; }
+.voicebar__progress > span { position: relative; display: block; padding: 2px 8px; font-size: var(--st-fs-xs); color: var(--st-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.voicebar__actions { display: flex; gap: 8px; margin-top: 6px; }
+.voicebar__settings { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 8px 0 0 24px; padding-top: 8px; border-top: 1px solid var(--st-line-soft); }
+.voicebar__settings label { display: inline-flex; align-items: center; gap: 6px; }
+.voicebar__settings select, .voicebar__settings input[type='range'] { max-width: 220px; }
+.voicebar__check { cursor: pointer; }
+.voicebar__settings select { padding: 3px 8px; border: 1px solid var(--st-line); border-radius: var(--st-r-md); background: var(--st-surface-2); color: var(--st-ink); font: inherit; color-scheme: dark light; }
+.voicebar__settings select:focus-visible { outline: 2px solid var(--st-accent); outline-offset: 1px; }
+.voicebar__settings input[type='range'] { accent-color: var(--st-accent); }

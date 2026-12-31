@@ -12,6 +12,7 @@
  * Only a local model, or an OpenAI-style server on this computer or this network, is shaped: a cloud service would reject fields it does not know.
  */
 
+import { refusalReply, UsageTap } from '../helpers-online.mjs';
 import http from 'node:http';
 import https from 'node:https';
 
@@ -274,7 +275,7 @@ export class MarkerTap {
  * `onMarker({key, at, users, declared, rejected, unread})` hears of a reply whose tool call could not run (the agent bridge turns it into a tool
  * error for the model, TOOLCALL-B). The reply's bytes are passed on unchanged either way.
  */
-export function createLlmProxy({ targetOf, samplingNow, onMarker = null }) {
+export function createLlmProxy({ targetOf, samplingNow, onMarker = null, metered = null }) {
   return function handle(req, res, key, rest) {
     const remote = req.socket?.remoteAddress ?? '';
     if (!/^(::1|127\.|::ffff:127\.)/.test(remote)) { res.writeHead(403, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: 'This endpoint is for the assistant on this computer only.' })); return; }
@@ -283,8 +284,21 @@ export function createLlmProxy({ targetOf, samplingNow, onMarker = null }) {
     const chunks = [];
     req.on('data', c => chunks.push(c));
     req.on('error', () => res.destroy());
-    req.on('end', () => {
+    req.on('end', async () => {
       let body = Buffer.concat(chunks);
+      // An online helper (the `~h` routes, helpers-online.mjs): the internet and the spending limits are checked first, and the
+      // provider is asked to report what the reply cost. A refusal is the words the helper and the agent read.
+      const helper = metered && /~h$/.test(key) && req.method === 'POST' && /\/chat\/completions\/?$/.test(rest);
+      if (helper) {
+        let verdict;
+        try { verdict = await metered.allow(); } catch (e) { verdict = { ok: false, message: `Online helpers could not be checked: ${e.message}` }; }
+        if (!verdict.ok) {
+          let asked = {}; try { asked = JSON.parse(body.toString('utf8')); } catch { /* answered as a whole reply */ }
+          const reply = refusalReply(asked, verdict.message);
+          res.writeHead(200, { 'content-type': reply.type, 'x-kairos-helper': 'refused' }); res.end(reply.body); return;
+        }
+        try { body = Buffer.from(JSON.stringify(metered.shape(JSON.parse(body.toString('utf8'))))); } catch { /* not JSON: sent as it is */ }
+      }
       const sent = body;
       const budget = nearestBudget(req.headers['x-strata-budget']);
       const sampling = samplingNow();
@@ -297,6 +311,7 @@ export function createLlmProxy({ targetOf, samplingNow, onMarker = null }) {
       const target = new URL(base.replace(/\/+$/, '') + rest.replace(/^\/v1(?=\/|$|\?)/, ''));
       const headers = {};
       for (const [k, v] of Object.entries(req.headers)) if (!HOP.has(k) && !k.startsWith('x-strata-')) headers[k] = v;
+      if (helper) delete headers['accept-encoding'];             // a plain reply, so its usage can be read
       headers['content-length'] = String(body.length);
       const lib = target.protocol === 'https:' ? https : http;
       const upstream = lib.request(target, { method: req.method, headers }, reply => {
@@ -311,6 +326,11 @@ export function createLlmProxy({ targetOf, samplingNow, onMarker = null }) {
           } });
           reply.on('data', c => tap.push(c));
           reply.on('end', () => tap.end());
+        }
+        if (helper && (reply.statusCode ?? 0) < 300) {
+          const usage = new UsageTap(/event-stream/i.test(type));
+          reply.on('data', c => usage.push(c));
+          reply.on('end', () => { try { metered.record(usage.end(), usage.model); } catch { /* the reply goes on regardless */ } });
         }
         reply.pipe(res);
         reply.on('error', () => res.destroy());

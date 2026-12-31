@@ -1,0 +1,30 @@
+Voice: engine and models Kairos downloads on first use
+======================================================
+
+Nothing below is part of this repository. Kairos downloads these files when the person sets up the voice (the Talk button, or
+`kairos voice setup`), checks each against a pinned checksum, and keeps them in its components folder (voice/). They run on the
+person's computer; no audio leaves it.
+
+sherpa-onnx 2.0.4 (npm: sherpa-onnx-node, sherpa-onnx-win-x64)
+  Copyright Xiaomi Corporation and the k2-fsa contributors. Apache License 2.0. https://github.com/k2-fsa/sherpa-onnx
+  Includes ONNX Runtime (Microsoft, MIT License).
+
+Silero VAD (silero_vad.onnx, from sherpa-onnx's asr-models release)
+  Copyright Silero Team. MIT License. https://github.com/snakers4/silero-vad
+
+NVIDIA Parakeet TDT 0.6B v3, int8 ONNX export by csukuangfj
+  Model: nvidia/parakeet-tdt-0.6b-v3, copyright NVIDIA Corporation, licensed under the Creative Commons Attribution 4.0
+  International License (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Kairos uses the int8 ONNX conversion at
+  https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8 (revision 47ae16ffe8296c615b38407145d645adf5f9e8c0),
+  unchanged. Converted from the original NeMo checkpoint (https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3).
+
+Kokoro 82M v1.0, sherpa-onnx export by csukuangfj
+  Model: hexgrad/Kokoro-82M, Apache License 2.0. https://huggingface.co/hexgrad/Kokoro-82M
+  Kairos uses https://huggingface.co/csukuangfj/kokoro-multi-lang-v1_0 (revision f7b96bb6bef5c5da4d3aa4f4e0498fbbf62dc78b): model.onnx,
+  voices.bin, tokens.txt, lexicon-us-en.txt, lexicon-gb-en.txt and LICENSE, unchanged. The voices' names (Heart, Michael, …) are Kokoro's.
+
+Kairos's own code turns text into Kokoro's sounds (server/voice-words.mjs): the lexicon above, rules for word endings, numbers and
+letters, and a short list of its own words. No espeak-ng (GPL) is used.
+
+The way the voice decides whether speech was meant for it was written for Kairos (server/voice-heard.mjs), after reading Freefall
+(https://github.com/walidboulanouar/freefall, MIT), which asks a model the same question; no code was copied from it.

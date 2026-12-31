@@ -40,7 +40,7 @@ async function runJob(api, job, { out, round, site, minutes, effort }) {
   const x = { dir, site: `${site.origin}/v/${id}`, state: () => site.state(id) };
   Object.assign(x, job.setup?.(x) ?? {});
   const chat = newChat({ folder: dir, preferences: { mode: 'manual', thinking: effort } }), reply = replyMessage(), text = job.ask(x);
-  Object.assign(chat, { title: `Test: ${job.title}`, defaultTitle: false });
+  Object.assign(chat, { title: `Running test (its answer goes to the test, not here): ${job.title}`, defaultTitle: false });
   chat.messages.push(userMessage(text));
   await api.post('/api/chat/folder', { sessionId: chat.id, path: dir });
   const save = chatSaver(api);
@@ -68,6 +68,7 @@ async function runJob(api, job, { out, round, site, minutes, effort }) {
       await api.post('/api/chat/approval', { sessionId: chat.id, toolId: tool.id, decision: why ? 'deny' : 'approve' }).catch(e => notices.push(`approval: ${e.message}`));
     }, abort.signal);
   } catch (e) { failure = e.message; } finally { clearTimeout(timer); clearTimeout(hard); }
+  chat.title = `Test: ${job.title}`;
 
   const tools = reply.tools ?? [], count = {};
   for (const t of tools) count[short(t.name)] = (count[short(t.name)] ?? 0) + 1;

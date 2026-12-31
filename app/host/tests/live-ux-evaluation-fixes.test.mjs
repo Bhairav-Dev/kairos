@@ -158,12 +158,14 @@ test('Tasks Board and Schedule use info hover popovers without model banner, sea
 
   const now = Date.parse('2026-12-10T12:00:00Z');
   const base = { title: 't', createdAt: '2026-11-01T00:00:00Z', updatedAt: '2026-11-01T00:00:00Z', messages: [], workspace: 'w', tokensIn: 0, tokensOut: 0 };
+  const WEEK = 7 * 24 * 60 * 60 * 1000;   // Strata's rule; Kairos itself keeps archived chats (ARCHIVED_CHAT_RETENTION_MS null)
+  assert.equal(ARCHIVED_CHAT_RETENTION_MS, null);
   const { kept, expired } = splitExpiredArchivedSessions([
     { ...base, id: 'active-old', archived: false },
-    { ...base, id: 'archived-recent', archived: true, archivedAt: new Date(now - ARCHIVED_CHAT_RETENTION_MS + 60_000).toISOString() },
-    { ...base, id: 'archived-expired', archived: true, archivedAt: new Date(now - ARCHIVED_CHAT_RETENTION_MS - 1_000).toISOString() },
-    { ...base, id: 'archived-live', archived: true, archivedAt: new Date(now - ARCHIVED_CHAT_RETENTION_MS - 50_000).toISOString() },
-  ], now, new Set(['archived-live']));
+    { ...base, id: 'archived-recent', archived: true, archivedAt: new Date(now - WEEK + 60_000).toISOString() },
+    { ...base, id: 'archived-expired', archived: true, archivedAt: new Date(now - WEEK - 1_000).toISOString() },
+    { ...base, id: 'archived-live', archived: true, archivedAt: new Date(now - WEEK - 50_000).toISOString() },
+  ], now, new Set(['archived-live']), WEEK);
   assert.deepEqual(kept.map(s => s.id), ['active-old', 'archived-recent', 'archived-live']);
   assert.deepEqual(expired.map(s => s.id), ['archived-expired']);
 
