@@ -155,6 +155,17 @@ kairos limit none       no limit (the default)
 One model on one graphics card answers one request at a time: conversations working together take turns and each is slower. The same
 setting is in the window: Settings > General > Conversations at once.
 
+## Effort and Auto thinking
+
+```text
+kairos --effort high --auto-think     think at High, less after steps that worked
+/effort low                           in a chat: another level
+/auto on | /auto off | /auto          in a chat: Auto thinking on, off, or the other way
+```
+
+Auto thinking caps the thinking of a step that follows tool results which worked at about 1,000 tokens; the first step of an
+answer and a step after a failure think fully. The window has the same switch in its Effort menu.
+
 ## The line after an answer
 
 After each answer `kairos` prints its time, tokens, reading and writing speed and how full the context is, for example

@@ -41,6 +41,7 @@ ${p.bold('Use')}
 ${p.bold('Options')}
   --mode ask|read|auto|chat  ask before changes (usual) · only read · never ask · no tools
   --effort ${EFFORTS.join('|')}   how long it thinks
+  --auto-think               think less after steps that worked (--no-auto-think: off)
   --dir FOLDER               work in another folder
 
 ${p.bold('Engine tools')}
@@ -62,7 +63,7 @@ ${p.bold('While talking')}  /help`;
 
 const CHAT_HELP = p => `${p.bold('In this chat')}
   ${p.gold('/edit')}  or Ctrl+G    write the message in your editor ($EDITOR, else vim, else notepad)
-  ${p.gold('/mode')} ask|read|auto|chat     ${p.gold('/effort')} ${EFFORTS.join('|')}
+  ${p.gold('/mode')} ask|read|auto|chat     ${p.gold('/effort')} ${EFFORTS.join('|')}     ${p.gold('/auto')} on|off  auto thinking
   ${p.gold('/folder')} PATH   ${p.gold('/new')}   ${p.gold('/chats')}   ${p.gold('/resume')} N   ${p.gold('/copy')} last answer
   ${p.gold('/load')}  load the model        ${p.gold('/status')}       ${p.gold('/quit')}
 ${p.bold('For the agent')}
@@ -71,7 +72,7 @@ ${p.bold('For the agent')}
 Ctrl+C stops an answer; twice quits. End a line with \\ to write another.`;
 
 export function parseArgs(argv) {
-  const out = { mode: null, effort: null, dir: null, resume: null, last: false, help: false, version: false, task: [] };
+  const out = { mode: null, effort: null, autoThink: null, dir: null, resume: null, last: false, help: false, version: false, task: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const value = () => { const v = argv[++i]; if (v === undefined) throw new KairosError(`${a} needs a value.`); return v; };
@@ -82,6 +83,8 @@ export function parseArgs(argv) {
     else if (a === '-r' || a === '--resume') out.resume = value();
     else if (a === '--mode') { const v = value(); out.mode = MODES[v]; if (!out.mode) throw new KairosError(`--mode is one of ${Object.keys(MODES).join(', ')}.`); }
     else if (a === '--effort') { const v = value(); if (!EFFORTS.includes(v)) throw new KairosError(`--effort is one of ${EFFORTS.join(', ')}.`); out.effort = v; }
+    else if (a === '--auto-think') out.autoThink = true;   // Kairos: Auto thinking (server/agent/llm-shape.mjs)
+    else if (a === '--no-auto-think') out.autoThink = false;
     else if (a === '--dir') out.dir = value();
     else if (a.startsWith('-') && a.length > 1) throw new KairosError(`Unknown option ${a}. kairos --help lists them.`);
     else out.task.push(a);
@@ -120,11 +123,11 @@ function editText(text) {
 }
 
 /** Everything a chat in the terminal needs; `io` is the screen and the keyboard, so a test can stand in for both. */
-export function createSession({ api, io, p, chat, mode = 'manual', effort = 'high', interactive = true }) {
+export function createSession({ api, io, p, chat, mode = 'manual', effort = 'high', autoThink = false, interactive = true }) {
   const save = chatSaver(api);
   let abort = null;
   const session = {
-    chat, mode, effort,
+    chat, mode, effort, autoThink,
     get busy() { return abort !== null; },
     async stop() { if (abort) { try { await api.post('/api/chat/stop', { sessionId: session.chat.id }); } catch { abort?.abort(); } } },
     async turn(text, { voice = false, onText = null } = {}) {
@@ -133,7 +136,7 @@ export function createSession({ api, io, p, chat, mode = 'manual', effort = 'hig
       if (current.defaultTitle) { current.title = text.replace(/\s+/g, ' ').slice(0, 60); current.defaultTitle = false; }
       const reply = replyMessage();
       current.messages.push(userMessage(text));
-      current.preferences = { ...current.preferences, mode: session.mode, thinking: session.effort };
+      current.preferences = { ...current.preferences, mode: session.mode, thinking: session.effort, autoThink: session.autoThink };
       await save(current);
       const out = markdownWriter(io.write, p);
       const shown = new Map(), asked = new Set();
@@ -141,7 +144,7 @@ export function createSession({ api, io, p, chat, mode = 'manual', effort = 'hig
       const breakThought = () => { if (thinking) { io.status(''); thinking = false; } };
       abort = new AbortController();
       try {
-        await api.stream({ sessionId: current.id, message: text, history, mode: session.mode, thinking: session.effort, ...(voice ? { voice: true } : {}) }, async frame => {
+        await api.stream({ sessionId: current.id, message: text, history, mode: session.mode, thinking: session.effort, autoThink: session.autoThink, ...(voice ? { voice: true } : {}) }, async frame => {
           applyFrame(reply, current, frame);
           if (frame.type === 'delta') { breakThought(); io.status(''); if (!spoke) { io.write('\n'); spoke = true; } out.push(frame.text ?? ''); onText?.(reply.content ?? '', false); }
           else if (frame.type === 'reasoning') { thinking = true; io.status(p.dim(`thinking… ${clean(reply.reasoning).replace(/\s+/g, ' ').slice(-70)}`)); }
@@ -325,14 +328,15 @@ async function main(argv) {
   }
   const mode = options.mode ?? (chat?.preferences?.mode && MODE_WORDS[chat.preferences.mode] ? chat.preferences.mode : 'manual');
   const effort = options.effort ?? chat?.preferences?.thinking ?? 'high';
-  const fresh = async where => { const c = newChat({ folder: where, preferences: { mode, thinking: effort } }); await api.post('/api/chat/folder', { sessionId: c.id, path: where }); return c; };
+  const autoThink = options.autoThink ?? chat?.preferences?.autoThink ?? false;
+  const fresh = async where => { const c = newChat({ folder: where, preferences: { mode, thinking: effort, autoThink } }); await api.post('/api/chat/folder', { sessionId: c.id, path: where }); return c; };
   chat ??= await fresh(folder);
 
   if (talkWord) {
     if (argv.includes('--help') || argv.includes('-h')) { console.log(VOICE_HELP(p)); return 0; }
     const typed = text => new Promise(r => { const rl = readline.createInterface({ input: process.stdin, output: process.stdout }); rl.question(text, a => { rl.close(); r(a); }); });
     if (!await ensureModel(api, { ...io, ask: typed }, p, terminal)) return 1;
-    const session = createSession({ api, p, chat, mode, effort, interactive: terminal, io: { ...io, ask: typed } });
+    const session = createSession({ api, p, chat, mode, effort, autoThink, interactive: terminal, io: { ...io, ask: typed } });
     return talkCommand(argv.slice(1), { api, p, base: `http://127.0.0.1:${appPort()}`, session, io: { ...io, ask: typed } });
   }
 
@@ -341,21 +345,21 @@ async function main(argv) {
     if (!process.stdin.isTTY) { let piped = ''; for await (const chunk of process.stdin) piped += chunk; if (piped.trim()) task = task ? `${task}\n\n\`\`\`\n${piped.trim()}\n\`\`\`` : piped.trim(); }
     if (!task) { console.log(HELP(p)); return 0; }
     if (!await ensureModel(api, { ...io, write: t => process.stderr.write(t) }, p, false)) return 1;
-    const session = createSession({ api, p, chat, mode, effort, interactive: false, io });
+    const session = createSession({ api, p, chat, mode, effort, autoThink, interactive: false, io });
     process.on('SIGINT', () => { void session.stop(); });
     const reply = await session.turn(task);
     return reply.error ? 1 : 0;
   }
 
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout, historySize: 500, removeHistoryDuplicates: true, completer: line => {
-    const words = ['/help', '/edit', '/mode ', '/effort ', '/folder ', '/new', '/chats', '/resume ', '/copy', '/load', '/status', '/quit', '/plan ', '/goal ', '/research ', '/compact'];
+    const words = ['/help', '/edit', '/mode ', '/effort ', '/auto', '/folder ', '/new', '/chats', '/resume ', '/copy', '/load', '/status', '/quit', '/plan ', '/goal ', '/research ', '/compact'];
     const hits = words.filter(w => w.startsWith(line)); return [line.startsWith('/') ? hits : [], line];
   } });
   let closed = false;
   rl.on('close', () => { closed = true; });
   const question = text => new Promise(r => { if (closed) return r(null); rl.question(text, r); rl.once('close', () => r(null)); });
   io.ask = async text => (await question(text)) ?? '';
-  const session = createSession({ api, io, p, chat, mode, effort });
+  const session = createSession({ api, io, p, chat, mode, effort, autoThink });
   let armed = 0;
   rl.on('SIGINT', () => {
     if (session.busy) { io.status(p.dim('stopping…')); void session.stop(); return; }
@@ -387,6 +391,7 @@ async function main(argv) {
       else if (word === '/help') console.log(CHAT_HELP(p));
       else if (word === '/edit') { const t = edit(rest); if (t) { console.log(p.dim(t)); if (await ensureModel(api, io, p, true)) await session.turn(t); } }
       else if (word === '/mode') { if (!MODES[rest]) console.log(p.dim(`now ${MODE_WORDS[session.mode]} · choose ${Object.keys(MODES).join(', ')}`)); else { session.mode = MODES[rest]; console.log(p.dim(MODE_WORDS[session.mode])); } }
+      else if (word === '/auto') { session.autoThink = rest === 'on' ? true : rest === 'off' ? false : !session.autoThink; console.log(p.dim(`auto thinking ${session.autoThink ? 'on: less thinking after steps that worked' : 'off'}`)); }
       else if (word === '/effort') { if (!EFFORTS.includes(rest)) console.log(p.dim(`now ${session.effort} · choose ${EFFORTS.join(', ')}`)); else { session.effort = rest; console.log(p.dim(`thinking ${rest}`)); } }
       else if (word === '/folder') { if (!rest) console.log(p.dim(session.chat.workspace)); else { const to = resolve(session.chat.workspace, rest); await api.post('/api/chat/folder', { sessionId: session.chat.id, path: to }); session.chat.workspace = to; console.log(p.dim(to)); } }
       else if (word === '/new') { session.chat = await fresh(session.chat.workspace ?? folder); console.log(p.dim('new chat')); }

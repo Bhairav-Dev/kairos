@@ -236,13 +236,15 @@ export interface ChatDefaults {
   thinking: string;
   /** The most tokens one reply may spend thinking; 0 = no limit. */
   thinkingBudget: number;
+  /** Kairos: Auto thinking for new chats (components/EffortMenu.tsx). */
+  autoThink: boolean;
 }
 
 export const CHAT_MODE_CHOICES: ChatMode[] = ['chat', 'manual', 'plan', 'bypass'];
 export const CHAT_EFFORT_CHOICES = ['Off', 'Low', 'Medium', 'High', 'Max'];
 export const CHAT_BUDGET_CHOICES: number[] = [0, 2048, 8192, 32768];
 
-export const CHAT_DEFAULTS: ChatDefaults = { mode: 'manual', thinking: 'Medium', thinkingBudget: 0 };
+export const CHAT_DEFAULTS: ChatDefaults = { mode: 'manual', thinking: 'Medium', thinkingBudget: 0, autoThink: false };
 
 /** Keep only what the composer can actually offer: a hand-edited or older stored value must not leave a chat showing a choice that does nothing. */
 function validChatDefaults(value: unknown): ChatDefaults {
@@ -252,6 +254,7 @@ function validChatDefaults(value: unknown): ChatDefaults {
     mode: CHAT_MODE_CHOICES.includes(raw.mode as ChatMode) ? raw.mode as ChatMode : CHAT_DEFAULTS.mode,
     thinking,
     thinkingBudget: CHAT_BUDGET_CHOICES.includes(Number(raw.thinkingBudget)) ? Number(raw.thinkingBudget) : CHAT_DEFAULTS.thinkingBudget,
+    autoThink: raw.autoThink === true,
   };
 }
 
@@ -2503,6 +2506,8 @@ export async function sendMessage(text: string, options: { fromLoop?: boolean; g
         ...(state.sessions.find(s=>s.id===sessionId)?.preferences?.agent===false?{agent:false}:{}),
         thinking:state.sessions.find(s=>s.id===sessionId)?.preferences?.thinking??((()=>{/* Inkling-2-Mini's default level is Low (0.2.21), Ling-3.2-Air's is Off (it thinks only when asked), the menu shows the same */const n=nativeState();const i:any=n?.instances.find((x:any)=>x.id===n.defaultId)??n?.instances[0];const is=(arch:string,name:RegExp)=>!state.remoteModel&&!!i&&(i.arch===arch||name.test(String(i.model??i.apiModelId??'')));return is('qwen4exp_q4_lite',/^qwen4-35b-a3b/i)?'High':is('inkling2_loop',/^inkling-2-mini/i)?'Low':is('ling32',/^ling-3\.2-air/i)?'Off':'Medium';})()),
         thinkingBudget:state.sessions.find(s=>s.id===sessionId)?.preferences?.thinkingBudget??0,
+        // Kairos: Auto thinking, the chat's switch or the default for new chats (server/agent/llm-shape.mjs)
+        autoThink:state.sessions.find(s=>s.id===sessionId)?.preferences?.autoThink??state.chatDefaults.autoThink??false,
         // The Mode menu's choice for this chat, read when the turn starts; the host applies it to the agent.
         mode:state.sessions.find(s=>s.id===sessionId)?.preferences?.mode??'manual',
         // Said out loud (voice.ts): the host asks for an answer to speak, and the thinking is kept short so the reply comes soon.

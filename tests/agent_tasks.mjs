@@ -4,7 +4,7 @@
  * local website (agent_tasks/site.mjs) that records what it was told.
  *
  *   node tests/agent_tasks.mjs --selftest                       proves the checks (no app, no model)
- *   node tests/agent_tasks.mjs --name q6 --out FOLDER [--rounds 2] [--only firewall,booking] [--minutes 15] [--effort high]
+ *   node tests/agent_tasks.mjs --name q6 --out FOLDER [--rounds 2] [--only firewall,booking] [--minutes 15] [--effort high] [--auto-think]
  *   node tests/agent_tasks.mjs --report FOLDER
  *
  * The agent runs in Manual mode. This script answers its approvals the way a careful owner would: changes inside the job's folder and pages of
@@ -33,13 +33,13 @@ export function decide(tool, { dir }) {
 
 const short = name => name.replace(/^mcp__(strata-visual-)?browser__/, '');
 
-async function runJob(api, job, { out, round, site, minutes, effort }) {
+async function runJob(api, job, { out, round, site, minutes, effort, autoThink = false }) {
   const { newChat, userMessage, replyMessage, applyFrame, chatSaver } = api.lib;
   const dir = join(out, 'work', `${job.id}-${round}`), id = `${job.id}-${round}-${random(6)}`;
   mkdirSync(dir, { recursive: true });
   const x = { dir, site: `${site.origin}/v/${id}`, state: () => site.state(id) };
   Object.assign(x, job.setup?.(x) ?? {});
-  const chat = newChat({ folder: dir, preferences: { mode: 'manual', thinking: effort } }), reply = replyMessage(), text = job.ask(x);
+  const chat = newChat({ folder: dir, preferences: { mode: 'manual', thinking: effort, autoThink } }), reply = replyMessage(), text = job.ask(x);
   Object.assign(chat, { title: `Running test (its answer goes to the test, not here): ${job.title}`, defaultTitle: false });
   chat.messages.push(userMessage(text));
   await api.post('/api/chat/folder', { sessionId: chat.id, path: dir });
@@ -51,7 +51,7 @@ async function runJob(api, job, { out, round, site, minutes, effort }) {
   const timer = setTimeout(() => { late = true; void api.post('/api/chat/stop', { sessionId: chat.id }).catch(() => {}); }, minutes * 60_000);
   const abort = new AbortController(), hard = setTimeout(() => abort.abort(), minutes * 60_000 + 45_000);
   try {
-    await api.stream({ sessionId: chat.id, message: text, history: [], mode: 'manual', thinking: effort }, async f => {
+    await api.stream({ sessionId: chat.id, message: text, history: [], mode: 'manual', thinking: effort, autoThink }, async f => {
       applyFrame(reply, chat, f);
       if (f.type === 'notice') notices.push(f.message);
       if (f.type === 'agent-question') {
@@ -140,7 +140,7 @@ async function main() {
   console.log(`${name}: ${loaded[0]}, test site ${site.origin}`);
   for (let round = 1; round <= Number(opt('rounds', 2)); round++) for (const job of JOBS) {
     if (only ? !only.includes(job.id) : job.long) continue;
-    const row = await runJob(api, job, { out, round, site, minutes: Number(opt('minutes', 15)), effort: opt('effort', 'high') });
+    const row = await runJob(api, job, { out, round, site, minutes: Number(opt('minutes', 15)), effort: opt('effort', 'high'), autoThink: a.includes('--auto-think') });
     rows.push(row);
     console.log(JSON.stringify(row));
     writeFileSync(join(out, 'results.json'), JSON.stringify({ name, model: loaded[0], rows }, null, 1));
