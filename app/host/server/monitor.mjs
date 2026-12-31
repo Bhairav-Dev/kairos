@@ -2,6 +2,13 @@
 import { variant as catalogVariant, footprint } from './catalog.mjs';
 import { detect, cachedHardware } from './hardware.mjs';
 import { readGpuTelemetry, gpuMemoryTotals } from './device-probes.mjs';
+import { powerHeldBack, powerHeldText } from './power-held.mjs';
+
+/** The snapshot's hardware with `powerHeld` (null, or the card held far below its own power limit and what to say about it). */
+function withPowerHeld(hardware) {
+  const held = process.env.STRATA_REAL_ENGINE === '1' ? powerHeldBack(hardware.gpus) : null;
+  return { ...hardware, powerHeld: held ? { ...held, text: powerHeldText(held) } : null };
+}
 import { createSystemSampler, stopSystemTelemetry } from './system-telemetry.mjs';
 import { stopWindowsGpu } from './windows-gpu.mjs';
 import { sensorPace, WATCH_MS } from './sensor-pace.mjs';
@@ -240,7 +247,7 @@ export function snapshot() {
     queue: { ...state.queue },
     context: { ...state.context, parts: { ...state.contextParts } },
     expertCache: { ...state.expertCache },
-    hardware: hardwareSnapshot(),
+    hardware: withPowerHeld(hardwareSnapshot()),
     requests: servingState().requests,
     conversationCache: { source: 'unavailable' },
     history: state.history,

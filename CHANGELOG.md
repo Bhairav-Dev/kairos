@@ -57,6 +57,10 @@ Guides for each feature: the [wiki](https://github.com/Bhairav-Dev/kairos/wiki).
   requests and Kairos's own prompt kernels for cards without tensor cores (an int8 path for every dense layer, IQ4_XS included, and FP32
   prompt attention). On a 6 GB GTX 1660 Ti, reading a prompt went from 74-82 tokens a second to 567-579; writing stays at about 60
   ([patches/README.md](patches/README.md)).
+- **A warning when the computer holds the graphics card back.** A laptop can hold its card far below its own power limit (30 of 80 W
+  after a flat battery), and every model then runs 5 to 10 times slower. The Models page (This computer) says so and what to try, and
+  `kairos power` shows the card's limit now against its own. The host now reads nvidia-smi's enforced limit, which a laptop reports
+  where `power.limit` is N/A, so the Monitor shows a power limit on laptops too.
 - **Documentation:** the [wiki](https://github.com/Bhairav-Dev/kairos/wiki) (published from `docs/wiki`), this changelog,
   `docs/VERSIONING.md`, and rules for every agent working in the repository (`AGENTS.md`) to keep them current.
 

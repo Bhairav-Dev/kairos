@@ -44,11 +44,11 @@ export function parseNvidiaDevices(raw) {
 const percentOf = v => { const n=number(v); return n!==null&&n>=0&&n<=100?n:null; };
 export function parseNvidiaReadings(raw) {
   return raw.split('\n').flatMap(line=>{
-    const [id,temp,load,memory,power,limit,gen,maxGen,width,fan,clock]=line.split(',').map(s=>s.trim());
+    const [id,temp,load,memory,power,limit,gen,maxGen,width,fan,clock,defaultLimit]=line.split(',').map(s=>s.trim());
     if (!id?.startsWith('GPU-')) return [];
     const t=number(temp),u=number(load),m=number(memory);
     const positive = v => { const n=number(v); return n!==null&&n>=0?n:null; };
-    return [{id,temperatureC:t!==null&&t>=0&&t<=150?t:null,utilizationPct:u!==null&&u>=0&&u<=100?u:null,memoryUsedGb:m!==null&&m>=0?round(m/1024,2):null,powerW:positive(power),powerLimitW:positive(limit),pcieGen:positive(gen),pcieGenMax:positive(maxGen),pcieWidth:positive(width),pcieRxMbs:null,fanPct:percentOf(fan),clockMhz:positive(clock)}];
+    return [{id,temperatureC:t!==null&&t>=0&&t<=150?t:null,utilizationPct:u!==null&&u>=0&&u<=100?u:null,memoryUsedGb:m!==null&&m>=0?round(m/1024,2):null,powerW:positive(power),powerLimitW:positive(limit),powerDefaultW:positive(defaultLimit),pcieGen:positive(gen),pcieGenMax:positive(maxGen),pcieWidth:positive(width),pcieRxMbs:null,fanPct:percentOf(fan),clockMhz:positive(clock)}];
   });
 }
 /** A GP100 reports just under 200 GiB/s now and then, even idle (see serve/telemetry.py). No PCIe link carries that: 6.0 x16 is under 120 GiB/s. */
@@ -96,7 +96,9 @@ export async function detectDrmGpus() {
 export async function readGpuTelemetry(gpus, { transfer: wantTransfer = true, windowsPoll = true, run = probe } = {}) {
   const now=new Date().toISOString();
   const hasNvidia=gpus.some(g=>g.vendor==='nvidia');
-  let raw=hasNvidia?await run('nvidia-smi',['--query-gpu=uuid,temperature.gpu,utilization.gpu,memory.used,power.draw,power.limit,pcie.link.gen.current,pcie.link.gen.max,pcie.link.width.current,fan.speed,clocks.current.graphics','--format=csv,noheader,nounits'],2000):'';
+  // enforced.power.limit, not power.limit: a laptop reports power.limit as [N/A], and the enforced one is what the card may
+  // really draw (a laptop can hold it far below power.default_limit: 30 of 80 W after a flat battery, power-held.mjs)
+  let raw=hasNvidia?await run('nvidia-smi',['--query-gpu=uuid,temperature.gpu,utilization.gpu,memory.used,power.draw,enforced.power.limit,pcie.link.gen.current,pcie.link.gen.max,pcie.link.width.current,fan.speed,clocks.current.graphics,power.default_limit','--format=csv,noheader,nounits'],2000):'';
   // Older drivers can reject a field; retain their basic sensors in that case.
   if(hasNvidia&&!raw)raw=await run('nvidia-smi',['--query-gpu=uuid,temperature.gpu,utilization.gpu,memory.used','--format=csv,noheader,nounits'],2000);
   const nvidia=new Map(parseNvidiaReadings(raw).map(r=>[r.id,r]));
