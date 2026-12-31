@@ -381,6 +381,10 @@ export interface ChatMessage {
   tokens?: number;
   tps?: number;
   promptTps?: number;
+  /** Kairos: prompt tokens read new for this answer and in how many ms, and how many the conversation cache already had. */
+  promptRead?: number;
+  promptMs?: number;
+  reused?: number;
   durationMs?: number;
   error?: string;
   /** What went wrong, as a code the page acts on (a context error offers its own recovery buttons). */

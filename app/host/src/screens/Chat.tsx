@@ -1,6 +1,7 @@
 import {localeTag} from '../lib/i18n';
 import { VoiceBar } from '../components/VoiceBar';
 import { tr } from '../lib/i18n';
+import { speedParts, speedTitle } from '../lib/speed-line';
 import { sessionTitle } from '../lib/session-title';
 import { pauseForUpdate, resumeAfterUpdate } from '../lib/agent-pause';
 import { UsageDashboard } from '../components/UsageDashboard';
@@ -52,7 +53,7 @@ import { memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Markdown } from '../components/Markdown';
 import { Btn, Dialog, Icon, IconBtn, ErrorNotice, type IconName } from '../components/ui';
 import { composerCap, scrollBehavior } from '../lib/responsive';
-import { relTime, cx, duration, tokens, tps } from '../lib/format';
+import { relTime, cx } from '../lib/format';
 import { chosenRemote, hasModelToChat, showNoModelHint } from '../lib/composer-model';
 import { addQuote, clearQuotes, removeQuote, createSubagentExample, getState, go, parkMessage, takeParked, pushToast, setPreviewTabClosed, setPreviewPanelClosed, branchFrom, markRead, retryLast, selectSession, rewindTo, sendMessage, steerMessage, stopStreaming, useStore, } from '../lib/store';
 import { CopyBtn } from '../components/CopyBtn';
@@ -1154,7 +1155,8 @@ function MessageView({ message: m, isLast, onEditPrompt, onPreview, onClosePrevi
             <IconBtn name="quote" title={tr("Quote")} size={16} onClick={() => activeSession && addQuote(activeSession, m.content, m.id, 'assistant')}/>
             <IconBtn name="branch" title={tr("Branch from here")} size={16} onClick={() => onRequestBranch(m.id)}/>
           </span>
-          {tr(m.tokens || m.tps || m.durationMs ? <span className="xs muted response-stats">{tr(m.tokens ? `${tokens(m.tokens)} tokens` : '')}{tr(m.tps ? ` · ${tps(m.tps)} tok/s` : '')}{tr(m.durationMs ? ` · ${duration(m.durationMs)}` : '')}{tr(m.demo ? ' · Example' : '')}</span> : null)}
+          {/* Kairos: reading and writing speed of this answer (lib/speed-line.ts), the details on hover */}
+          {speedParts(m).length ? <span className="xs muted response-stats speed-line" title={speedTitle(m)}>{speedParts(m).join(' · ')}</span> : null}
         </div>) : null)}
     </div>);
 }

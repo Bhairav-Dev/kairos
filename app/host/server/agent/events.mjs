@@ -571,7 +571,9 @@ export class TurnProjector {
     else if (generated > 0 && decoded.seconds >= 0.3) tps = Number((generated / decoded.seconds).toFixed(1));
     else if (generated > 0 && this.tools.size === 0 && this.firstTokenAt && Date.now() - this.firstTokenAt >= 50) tps = Number((generated / ((Date.now() - this.firstTokenAt) / 1000)).toFixed(1));
     const promptTps = engine?.promptTps > 0 ? engine.promptTps : null;
-    const base = { durationMs, ttftMs: this.firstTokenAt ? this.firstTokenAt - this.startedAt : null, model, contextMax, tps, ...(promptTps ? { promptTps } : {}), contextTokens: this.contextTokens };
+    // Kairos: the prompt's split (read new / reused from the cache) and its read time, for the speed line under the answer
+    const promptSplit = engine && Number.isFinite(engine.promptRead) ? { promptRead: engine.promptRead, promptMs: engine.promptMs ?? null, reused: engine.reused ?? 0 } : {};
+    const base = { durationMs, ttftMs: this.firstTokenAt ? this.firstTokenAt - this.startedAt : null, model, contextMax, tps, ...(promptTps ? { promptTps } : {}), ...promptSplit, contextTokens: this.contextTokens };
     switch (reason.kind) {
       case 'completed':
         return [{ type: 'done', ...base, ...usage, finishReason: 'stop' }];

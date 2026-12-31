@@ -2677,6 +2677,10 @@ export async function sendMessage(text: string, options: { fromLoop?: boolean; g
             usageSource: frame.usageSource === 'reported' || frame.usageSource === 'demo' ? frame.usageSource : 'unavailable',
             tps: typeof frame.tps === 'number' ? frame.tps : m.tps,
             promptTps: typeof frame.promptTps === 'number' ? frame.promptTps : m.promptTps,
+            // Kairos: the prompt's split for the speed line (lib/speed-line.ts)
+            promptRead: typeof frame.promptRead === 'number' ? frame.promptRead : m.promptRead,
+            promptMs: typeof frame.promptMs === 'number' ? frame.promptMs : m.promptMs,
+            reused: typeof frame.reused === 'number' ? frame.reused : m.reused,
           }));
           turnFinished = true;
           // The final text is in `state`: write it once now instead of waiting for the coalescing timer.

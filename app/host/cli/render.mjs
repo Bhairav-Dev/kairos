@@ -40,7 +40,10 @@ export function summary(reply, p) {
   const parts = [];
   if (reply.durationMs) parts.push(seconds(reply.durationMs));
   if (reply.tokens) parts.push(`${reply.tokens.toLocaleString('en-US')} tokens`);
-  if (reply.tps) parts.push(`${reply.tps.toFixed(1)} tok/s`);
+  // Kairos: reading and writing speed, as the window's speed line says them (src/lib/speed-line.ts)
+  if (reply.promptTps) parts.push(`read ${reply.promptTps >= 100 ? Math.round(reply.promptTps) : reply.promptTps.toFixed(1)} tok/s`);
+  else if (reply.reused > 0 && reply.promptRead === 0) parts.push('read from cache');
+  if (reply.tps) parts.push(`write ${reply.tps.toFixed(1)} tok/s`);
   if (reply.contextUsed && reply.contextMax) parts.push(`context ${Math.round(reply.contextUsed / reply.contextMax * 100)}%`);
   return parts.length ? p.dim(parts.join(' · ')) : '';
 }

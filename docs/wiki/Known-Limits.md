@@ -19,6 +19,10 @@ What is not verified, what is slow, and what is not built yet. Each guide repeat
 
 ## Slow
 
+Under every answer a line says how fast it went: **Read** (the prompt tokens the model read new, per second), **Write**
+(the tokens it wrote, per second), the tokens and the time. Hover it for the details: how many prompt tokens were new and how many
+came from the conversation cache, and when the first word came. A model online shows only the writing speed.
+
 - **The first answer of a new chat, or after the model reloads**, while the model reads Kairos's instructions: 50 to 80 seconds on
   the test laptop (6 GB GTX 1660 Ti). Later answers took 2 to 4 seconds.
 - **Chats take turns at the model.** The local model answers one chat at a time, at full speed; a second chat waits about one
