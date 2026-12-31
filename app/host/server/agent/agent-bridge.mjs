@@ -45,7 +45,9 @@ import { watchForWake } from './wake-watch.mjs';
  * Response settings can be added. `STRATA_AGENT_FORWARD=0` (a rollback; nobody needs it) goes back to forwarding only while a setting differs.
  * A cloud route is never forwarded.
  */
-export function agentProvider(route, { budget = 0, sampling = null, forwardAlways = true } = {}) {
+export function agentProvider(route, { budget = 0, sampling = null, forwardAlways = true, autoThink = false } = {}) {
+  // Kairos: Auto thinking takes the `a<budget>` route, whose forwarder lowers the budget on routine steps (llm-shape.mjs)
+  if (autoThink && route.shaped?.[`a${budget}`]) return route.shaped[`a${budget}`];
   return route.shaped && (forwardAlways || budget || sampling) ? route.shaped[budget] ?? route.route : route.route;
 }
 
@@ -542,7 +544,7 @@ export function createAgentBridge({ dataDir, componentsDir = null, bundledDir = 
     // Our own turn follows the session from here: the idle watch for a turn the Harness starts by itself ends, and arms again when this one ends.
     c.wake?.close(); c.wake = null;
     if (c.last) { evictLastPayload(c.last); const li = lastLru.indexOf(c.id); if (li >= 0) lastLru.splice(li, 1); }
-    c.wakeOptions = { workspacePath: options.workspacePath, choice: options.choice ?? null, mode: options.mode ?? null, thinking: options.thinking ?? null, thinkingBudget: options.thinkingBudget ?? 0 };
+    c.wakeOptions = { workspacePath: options.workspacePath, choice: options.choice ?? null, mode: options.mode ?? null, thinking: options.thinking ?? null, thinkingBudget: options.thinkingBudget ?? 0, autoThink: options.autoThink === true };
     try { return await runTurnInner(c, options); }
     catch (e) {
       if (!c.startAbort.signal.aborted) throw e;
@@ -581,7 +583,7 @@ export function createAgentBridge({ dataDir, componentsDir = null, bundledDir = 
     c.wake = watch;
   }
 
-  async function runTurnInner(c, { chatId, message, workspacePath, choice = null, mode = null, history = [], onFrame, requestId = `req-${randomUUID()}`, signal, goal = null, thinking = null, thinkingBudget = 0, images = [], planTask = null, planRun = null, researchTopic = null, adopt = null, voice = false }) {
+  async function runTurnInner(c, { chatId, message, workspacePath, choice = null, mode = null, history = [], onFrame, requestId = `req-${randomUUID()}`, signal, goal = null, thinking = null, thinkingBudget = 0, autoThink = false, images = [], planTask = null, planRun = null, researchTopic = null, adopt = null, voice = false }) {
     // FIX-APP A6: every page that follows this turn is a subscriber: the one that started it and each one that takes it over (a second window on the same chat, a page that reloaded).
     // They all get every frame from the moment they joined; a page that leaves (its connection closed) drops out alone. Before, a page that took the turn over replaced the one
     // that had it, so the other window got nothing but the heartbeat until the turn ended (soak 11-18: the "stuck chats" whose frames had gone to the driver's page check).
@@ -663,7 +665,8 @@ export function createAgentBridge({ dataDir, componentsDir = null, bundledDir = 
     // endpoint, on a copy of the route; with every setting at its default the route is used directly, as before.
     const budget = level === 'off' ? 0 : nearestBudget(thinkingBudget);
     const sampling = proxyBase && route.shaped ? expertSampling() : null;
-    const provider = agentProvider(route, { budget, sampling, forwardAlways });
+    // Kairos: Auto thinking only where thinking is on (Off has nothing to lower)
+    const provider = agentProvider(route, { budget, sampling, forwardAlways, autoThink: autoThink === true && level !== 'off' });
     const wanted = `${provider}/${route.modelId}/${level ?? ''}/${route.vision ? 'v' : ''}`;
     if (c.route !== wanted || c.routeGeneration !== runtime.generation || c.vision !== !!route.vision) {
       const select = effort => boundedRpc(runtime, 'session/selectModel', { request: { sessionId, provider, model: route.modelId, ...(effort ? { reasoningEffort: effort } : {}) } }, setupSignal);

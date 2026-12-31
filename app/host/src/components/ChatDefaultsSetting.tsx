@@ -1,3 +1,4 @@
+import { say } from '../lib/say';
 import { tr } from '../lib/i18n';
 import { Select, type IconName } from './ui';
 import { CHAT_BUDGET_CHOICES, CHAT_EFFORT_CHOICES, setChatDefaults, useStore } from '../lib/store';
@@ -18,6 +19,8 @@ export function ChatDefaultsSetting() {
   return <div className="chat-defaults-grid">
     <div className="chat-defaults-row"><span className="xs muted">{tr("What a new chat may do")}</span><Select ariaLabel={tr("What a new chat may do")} value={defaults.mode} optionIcon={v => MODE_ICON[v] ?? 'chat'} options={MODES.map(m => ({ value: m.value, label: tr(m.label) }))} onChange={mode => setChatDefaults({ mode: mode as typeof defaults.mode })} /></div>
     <div className="chat-defaults-row"><span className="xs muted">{tr("How deeply a new chat thinks")}</span><Select ariaLabel={tr("How deeply a new chat thinks")} value={defaults.thinking} options={CHAT_EFFORT_CHOICES.map(e => ({ value: e, label: tr(e) }))} onChange={thinking => setChatDefaults({ thinking })} /></div>
-    <div className="chat-defaults-row"><span className="xs muted">{tr("How long a new chat's answer may be")}</span><Select ariaLabel={tr("How long a new chat's answer may be")} value={String(defaults.thinkingBudget)} options={CHAT_BUDGET_CHOICES.map(v => ({ value: String(v), label: tr(BUDGET_LABELS[v]) }))} onChange={value => setChatDefaults({ thinkingBudget: Number(value) })} /></div>
+    <div className="chat-defaults-row"><span className="xs muted">{say("How long a new chat may think")}</span><Select ariaLabel={say("How long a new chat may think")} value={String(defaults.thinkingBudget)} options={CHAT_BUDGET_CHOICES.map(v => ({ value: String(v), label: tr(BUDGET_LABELS[v]) }))} onChange={value => setChatDefaults({ thinkingBudget: Number(value) })} /></div>
+    {/* Kairos: Auto thinking for new chats (EffortMenu.tsx) */}
+    <div className="chat-defaults-row"><span className="xs muted">{say("Auto thinking in a new chat: think less after steps that worked")}</span><button type="button" role="switch" aria-checked={defaults.autoThink} aria-label={say("Auto thinking in a new chat")} className="st-toggle" onClick={() => setChatDefaults({ autoThink: !defaults.autoThink })}/></div>
   </div>;
 }

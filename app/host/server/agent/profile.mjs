@@ -377,6 +377,12 @@ export function buildProfile({ local = [], connections = [], gate = true, tools 
       shapeTargets[key] = realBase;
       for (const m of def.models) addCompaction(key, m.id, m.contextWindow, m.maxTokens);
       keys[budget] = key;
+      // Kairos: the same budget with Auto thinking (llm-shape.mjs autoThinkBudget): `~a<budget>`, keys `a<budget>`
+      const auto = `${route}~a${budget}`;
+      providers[auto] = { ...def, displayName: `${def.displayName} (with your response settings)`, baseURL: `${proxyBase}/${auto}/v1`, headers: { ...(def.headers ?? {}), 'x-strata-auto-think': '1', ...(budget ? { 'x-strata-budget': String(budget) } : {}) } };
+      shapeTargets[auto] = realBase;
+      for (const m of def.models) addCompaction(auto, m.id, m.contextWindow, m.maxTokens);
+      keys[`a${budget}`] = auto;
     }
     return keys;
   }

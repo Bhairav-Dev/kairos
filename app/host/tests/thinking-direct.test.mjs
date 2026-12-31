@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 const host = readFileSync(new URL('../server/index.mjs', import.meta.url), 'utf8');
 const composer = readFileSync(new URL('../src/components/ComposerControls.tsx', import.meta.url), 'utf8');
 const store = readFileSync(new URL('../src/lib/store.ts', import.meta.url), 'utf8');
+const effortMenu = readFileSync(new URL('../src/components/EffortMenu.tsx', import.meta.url), 'utf8');   // Kairos: the menu's own file
 
 test('Off is sent as none and Max as high for Qwen (Max as max for Hy4-Flash); the budget only with thinking on', () => {
   assert.match(host, /\(\{off:'none',max:'high'\}\[String\(thinking\)\.toLowerCase\(\)\]/);
@@ -15,7 +16,8 @@ test('Off is sent as none and Max as high for Qwen (Max as max for Hy4-Flash); t
 });
 
 test('the budget travels from the menu to the request', () => {
-  assert.match(composer, /THINKING_BUDGETS/);
+  assert.match(effortMenu, /THINKING_BUDGETS/);
+  assert.match(composer, /<EffortMenu /);
   assert.match(composer, /thinkingBudget: value/);
   assert.match(store, /thinkingBudget:state\.sessions\.find/);
   assert.match(host, /thinkingBudget:Number\.isInteger\(body\.thinkingBudget\)/);

@@ -19,6 +19,28 @@ import https from 'node:https';
 /** The thinking budgets the composer offers (0 = no limit is not a budget). */
 export const BUDGETS = Object.freeze([2048, 8192, 32768]);
 const NATIVE_AGENT_COMPLETION_FLOOR = 1024;
+/**
+ * Kairos: Auto thinking. A step that follows tool results which all worked (a file read, a search, an edit, a command that passed)
+ * thinks at most AUTO_ROUTINE_BUDGET tokens; the first step of a turn (the last message is the person's) and a step after anything
+ * that looks like a failure keep the chat's own budget. Only the request's thinking budget changes, never the level or the prompt,
+ * so the engine's conversation cache is kept. A result is read as a failure on its words alone (an error, failed, a traceback, an exit
+ * code that is not 0...): a file that merely contains such a word gets the full budget, the safe side.
+ */
+export const AUTO_ROUTINE_BUDGET = 1024;
+const FAILED = /\b(error|errors|failed|failure|failing|exception|traceback|panic|fatal|not found|no such file|permission denied|access is denied|denied|refused|timed out|timeout|cannot|could not|couldn't|unable to|invalid|exit code:? *[1-9]|exited with (?:code )?[1-9]|non-zero|assertion)\b/i;
+const textOf = content => typeof content === 'string' ? content
+  : Array.isArray(content) ? content.map(p => (typeof p === 'string' ? p : p?.text ?? '')).join('\n') : String(content ?? '');
+/** The thinking budget for one request under Auto thinking: `full` is the chat's own budget (0 = no limit). */
+export function autoThinkBudget(body, full = 0) {
+  const messages = Array.isArray(body?.messages) ? body.messages : [];
+  let i = messages.length - 1;
+  if (i < 0 || messages[i]?.role !== 'tool') return full;            // the person spoke last: the turn's first step thinks fully
+  for (; i >= 0 && messages[i]?.role === 'tool'; i--) {               // every result of the last round of tool calls
+    if (FAILED.test(textOf(messages[i].content))) return full;
+  }
+  return full > 0 ? Math.min(full, AUTO_ROUTINE_BUDGET) : AUTO_ROUTINE_BUDGET;
+}
+
 /** The offered budget nearest to what a chat asks for (0 stays 0). */
 export function nearestBudget(value) {
   const n = Number(value);
@@ -301,11 +323,16 @@ export function createLlmProxy({ targetOf, samplingNow, onMarker = null, metered
       }
       const sent = body;
       const budget = nearestBudget(req.headers['x-strata-budget']);
+      const autoThink = req.headers['x-strata-auto-think'] === '1';   // Kairos: the `~a` routes (profile.mjs addShaped)
       const sampling = samplingNow();
       const nativeAgent = /^strata-local(?:-|~|$)/.test(key);
       // Only the app's native routes advertise the completion floor. A user's compatible API keeps its own contract.
-      if (req.method === 'POST' && /\/chat\/completions\/?$/.test(rest) && body.length && (budget || sampling || nativeAgent || /hy4-flash/i.test(body.toString('utf8', 0, Math.min(body.length, 512))))) {
-        try { body = Buffer.from(JSON.stringify(shapeBody(JSON.parse(body.toString('utf8')), { sampling, budget, nativeAgent }))); } catch { /* not JSON: pass it on untouched */ }
+      if (req.method === 'POST' && /\/chat\/completions\/?$/.test(rest) && body.length && (budget || autoThink || sampling || nativeAgent || /hy4-flash/i.test(body.toString('utf8', 0, Math.min(body.length, 512))))) {
+        try {
+          const parsed = JSON.parse(body.toString('utf8'));
+          const stepBudget = autoThink ? autoThinkBudget(parsed, budget) : budget;
+          body = Buffer.from(JSON.stringify(shapeBody(parsed, { sampling, budget: stepBudget, nativeAgent })));
+        } catch { /* not JSON: pass it on untouched */ }
       }
       // The route's address is the model's own base (it ends in /v1): the assistant's /v1 is that same prefix.
       const target = new URL(base.replace(/\/+$/, '') + rest.replace(/^\/v1(?=\/|$|\?)/, ''));
