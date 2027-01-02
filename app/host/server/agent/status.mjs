@@ -132,6 +132,26 @@ export class StatusReporter {
   }
 }
 
+export const BUSY_STATUS = 'The model is busy with another chat. Yours is next…';
+/**
+ * A local model answers one chat at a time. A message that waits for another chat's answer used to say "Reading your message…" for minutes, as if it were being
+ * read. `waiting()` says whether requests stand in line at the engine while another chat works. Returns the function that ends the watch.
+ */
+export function watchQueue(reporter, waiting, { everyMs = 1000, timers = { set: setInterval, clear: clearInterval } } = {}) {
+  const look = () => {
+    const now = reporter.wanted?.code;
+    if (reporter.closed || !['reading-prompt', 'model-busy'].includes(now)) return stop();     // the model has begun with it
+    let busy = false;
+    try { busy = waiting() === true; } catch { /* nothing known: the plain line stays */ }
+    if (busy && now !== 'model-busy') reporter.set({ phase: 'waiting', code: 'model-busy', text: BUSY_STATUS });
+    else if (!busy && now === 'model-busy') reporter.set({ phase: 'waiting', code: 'reading-prompt', text: 'Reading your message…' });
+  };
+  const timer = timers.set(look, everyMs);
+  timer.unref?.();
+  const stop = () => timers.clear(timer);
+  return stop;
+}
+
 /** Counts streamed tokens: one per chunk, or characters / 4 when a server batches many characters into a chunk. */
 export class TokenCount {
   constructor() { this.chunks = 0; this.chars = 0; }

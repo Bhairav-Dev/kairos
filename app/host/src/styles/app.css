@@ -7145,6 +7145,8 @@ textarea {
 .pc-meter__track { height: 10px; border-radius: var(--st-r-pill); background: var(--st-surface-2); border: 1px solid var(--st-line); overflow: hidden; }
 .pc-meter__track i { display: block; height: 100%; background: var(--st-accent); border-radius: var(--st-r-pill); }
 .pc-note { font-size: var(--st-fs-sm); color: var(--st-ink-soft); }
+/* Kairos: the card is held far below its own power limit (server/power-held.mjs) */
+.pc-card p.pc-power-held { margin: 0; padding: 8px 10px; border-radius: var(--st-r-md); background: var(--st-warn-tint); color: var(--st-warn-text); border: 1px solid var(--st-warn); }
 
 /* ---- approval card: calm, compact, one question ---- */
 .askcard { border: 1px solid var(--st-line); border-radius: var(--st-r-md); background: var(--st-surface); margin: 6px 0; }
@@ -7479,6 +7481,7 @@ textarea {
 .native-choice__row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px 20px; margin-bottom: 4px; }
 .native-choice__row > .native-choice__col:first-child { flex: 0 1 240px; min-width: 200px; }
 .native-choice__row > .native-choice__col:last-child { flex: 0 1 auto; }
+.native-choice__row--top { align-items: flex-start; }        /* the Qwen4 Loop + Word table row: the word table's description under its select keeps the Loop select level with it */
 .native-choice__col .native-resource-choice { margin-top: 0; height: 44px; box-sizing: border-box; align-items: center; align-self: flex-start; }
 .native-choice__col .native-resource-choice button { height: 36px; }
 
@@ -7666,6 +7669,7 @@ html[data-motion='reduced'] .native-progress__bar[data-indeterminate] > i { anim
 
 /* ---- Context memory: the one line under the chosen format (#3723) ---- */
 .native-kv-hint { display: block; margin-top: 6px; line-height: 1.5; }
+.native-ple-hint { display: block; margin-top: 6px; line-height: 1.5; max-width: 34ch; }
 /* the info icon after a Models-page label (Loop (2 steps)): the popover is the version tooltip */
 .native-info-icon { display: inline-flex; align-items: center; margin-left: 6px; padding: 0; border: 0; background: none; color: var(--st-ink-muted); cursor: help; vertical-align: middle; }
 .native-info-icon:hover, .native-info-icon:focus-visible { color: var(--st-ink); }
@@ -7826,3 +7830,16 @@ button.sent-quote__label { text-decoration: underline; text-underline-offset: 2p
 .chat-folder-pill:hover:not(:disabled) { background: var(--st-surface); border-color: var(--st-accent); color: var(--st-ink); }
 .chat-folder-pill:disabled { opacity: .6; cursor: default; }
 @media (prefers-reduced-motion: reduce) { .stage-card__pulse, .stage-card__dot, .chat-folder-pill { animation: none; transition: none; } }
+
+/* Kairos: the speed line under an answer (lib/speed-line.ts) - it may wrap in a narrow window, and its details are on hover */
+.st-msg__meta .speed-line { white-space: normal; cursor: help; font-variant-numeric: tabular-nums; }
+
+/* Kairos: the chat's Effort menu (components/EffortMenu.tsx), after Claude's */
+.effort-menu { display: flex; flex-direction: column; }
+.effort-menu__intro { margin: 2px 10px 8px; font-size: var(--st-fs-sm); color: var(--st-ink-soft); line-height: 1.4; }
+.effort-menu__level { gap: 8px; }
+.effort-menu__badge { font-size: 11px; padding: 1px 7px; border-radius: var(--st-r-pill); background: var(--st-surface-2); border: 1px solid var(--st-line); color: var(--st-ink-soft); }
+.effort-menu__badge--slow { background: var(--st-warn-tint); border-color: var(--st-warn); color: var(--st-warn-text); }
+.effort-menu__auto { display: flex; align-items: center; gap: 12px; margin-top: 6px; padding: 10px 10px 6px; border-top: 1px solid var(--st-line); }
+.effort-menu__auto-copy { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.effort-menu__auto-copy small { font-size: var(--st-fs-sm); color: var(--st-ink-soft); line-height: 1.35; }

@@ -10,7 +10,7 @@
 
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
@@ -51,6 +51,26 @@ export function readDevToolsPortFile(profileDir) {
 }
 
 /** Delete stale `strata-vbrowser-*` folders in `tmpdir()` older than `maxAgeMs` (default 2 hours). */
+/** A throw-away copy of a kept profile: its sign-ins (cookies, local storage) without its caches. A file the running browser holds is left out. */
+/** Marks the kept profile as held by the person's own window (normalWindow). */
+const NORMAL_WINDOW = '\u0000normal-window';
+
+export function copyOfProfile(home) {
+  const dir = mkdtempSync(join(tmpdir(), 'strata-vbrowser-'));
+  const skip = /[\\/](Cache|Code Cache|GPUCache|DawnCache|GrShaderCache|ShaderCache|Crashpad|CacheStorage|ScriptCache)([\\/]|$)|[\\/](SingletonLock|SingletonCookie|SingletonSocket|lockfile|DevToolsActivePort)$/i;
+  const copy = (from, to) => {
+    let entries = [];
+    try { entries = readdirSync(from, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      const src = join(from, e.name), dst = join(to, e.name);
+      if (skip.test(src)) continue;
+      try { if (e.isDirectory()) { mkdirSync(dst, { recursive: true }); copy(src, dst); } else if (e.isFile()) copyFileSync(src, dst); } catch { /* a file the browser holds: left out */ }
+    }
+  };
+  copy(home, dir);
+  return dir;
+}
+
 export function sweepTempDirs({ baseDir = tmpdir(), maxAgeMs = TEMP_DIR_MAX_AGE_MS, now = Date.now } = {}) {
   let swept = 0;
   let entries = [];
@@ -329,7 +349,11 @@ export function createVisualBrowserManager({
   busy = () => false,
   idleMs = IDLE_TTL_MS,
   startMs = 45_000,                                        // a computer busy with a model or a test run starts a browser slowly
+  homeProfile = null,                                      // a profile that is kept (sign-ins, "remember me"); null: a throw-away one per chat
+  onPageLoad = null,                                       // ({ sessionId, url, evaluate }) after each page has loaded: saved logins (site-logins.mjs)
 } = {}) {
+  let homeOwner = null;                                    // the chat whose browser uses the kept profile now (one browser at a time can)
+  let normal = null;                                       // the person's own window on the kept profile (normalWindow), while it is open
   if (sweepOnInit) {
     try { sweepTempDirs(); } catch { /* best effort */ }
   }
@@ -407,6 +431,12 @@ export function createVisualBrowserManager({
     if (!found.found || !found.path) {
       throw new Error('No Chrome, Microsoft Edge, or Chromium browser was found on this computer.');
     }
+    if (homeProfile && (!sess.profileDir || sess.profileKept)) {
+      mkdirSync(homeProfile, { recursive: true });
+      const free = !homeOwner || homeOwner === sess.sessionId || (homeOwner !== NORMAL_WINDOW && !sessions.get(homeOwner)?.proc);
+      if (free) { homeOwner = sess.sessionId; sess.profileDir = homeProfile; sess.profileKept = true; }
+      else { sess.profileDir = copyOfProfile(homeProfile); sess.profileKept = false; }   // in use: a copy, still signed in; what changes in it is not kept
+    }
     const profileDir = sess.profileDir ?? mkdtempSync(join(tmpdir(), 'strata-vbrowser-'));
     sess.profileDir = profileDir;
     rmSync(join(profileDir, 'DevToolsActivePort'), { force: true });       // of the run before, when the same profile starts again in a window
@@ -418,6 +448,10 @@ export function createVisualBrowserManager({
       `--window-size=${sess.viewport.width},${sess.viewport.height}`,
       '--no-first-run',
       '--no-default-browser-check',
+      // macOS: the first navigation starts Chrome's network service, which asks the login Keychain for "Chrome Safe Storage" to encrypt cookies. On a Mac with no
+      // unlocked Keychain session (GitHub's runner) that wait never ends, and for a person it is a password prompt for a throw-away profile. The mock keychain
+      // ends both; other systems ignore the switch.
+      '--use-mock-keychain',
       '--disable-background-networking',
       '--disable-sync',
       '--disable-extensions',
@@ -431,7 +465,11 @@ export function createVisualBrowserManager({
     const proc = spawnImpl(found.path, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     sess.proc = proc;
     sess.browserLog = '';                                  // the end of what the browser printed: said with a navigation that timed out
-    proc.stderr.on('data', chunk => { sess.browserLog = (sess.browserLog + chunk.toString('utf8')).slice(-2000); });
+    // (Chrome's own updater prints its verbose lines on the same stream; they say nothing about a stuck page and used to fill the whole 2000 characters)
+    proc.stderr.on('data', chunk => {
+      const lines = chunk.toString('utf8').split(/\r?\n/).filter(l => !/chrome\/updater\//.test(l));
+      sess.browserLog = (sess.browserLog + lines.join('\n') + '\n').slice(-2000);
+    });
 
     const browserWsUrl = await new Promise((resolvePromise, rejectPromise) => {
       let stderr = '', settled = false;
@@ -489,6 +527,13 @@ export function createVisualBrowserManager({
     });
     // A link that opens a new tab: there is one tab here, so the page is shown in it (followPopup).
     cdp.on('Page.windowOpen', params => { if (/^https?:/i.test(params.url ?? '')) sess.popup = params.url; });
+    // After each page has loaded: a saved login for its site is filled in by Kairos (site-logins.mjs), never by the model.
+    if (typeof onPageLoad === 'function') cdp.on('Page.loadEventFired', () => {
+      void (async () => {
+        try { const url = await evaluate(sess, 'location.href'); await onPageLoad({ sessionId: sess.sessionId, url, evaluate: expression => evaluate(sess, expression) }); }
+        catch { /* a page that went away, or a login that could not be filled: the page is as it was */ }
+      })();
+    });
 
     cdp.on('Runtime.consoleAPICalled', params => {
       if (params.type === 'error') {
@@ -828,6 +873,14 @@ export function createVisualBrowserManager({
   }
 
   /** Ends the browser program of a chat and waits until it has let go of its profile folder. */
+  /** The open page of a chat's browser, for the host's own work on it (saved logins): its address and a way to run a script in it. */
+  async function withPage(sessionId, work) {
+    const sess = sessions.get(String(sessionId));
+    if (!sess?.cdp || sess.cdp.closed) throw Object.assign(new Error('No page is open in this chat\'s browser.'), { status: 409 });
+    const url = await evaluate(sess, 'location.href');
+    return work({ sessionId: sess.sessionId, url, evaluate: expression => evaluate(sess, expression) });
+  }
+
   async function stopBrowser(sess) {
     const proc = sess.proc, gone = !proc || proc.exitCode !== null ? Promise.resolve() : new Promise(done => proc.once('exit', done));
     if (sess.cdp && !sess.cdp.closed) { try { await sess.cdp.call('Browser.close', {}, 3000); } catch {} }
@@ -864,7 +917,8 @@ export function createVisualBrowserManager({
         }
       }
     }
-    if (sess.profileDir) {
+    if (sess.profileKept) { if (homeOwner === sess.sessionId) homeOwner = null; }
+    else if (sess.profileDir) {
       const userDataDir = sess.profileDir;
       setTimeout(() => { try { rmSync(userDataDir, { recursive: true, force: true }); } catch {} }, 800).unref?.();
       setTimeout(() => { try { rmSync(userDataDir, { recursive: true, force: true }); } catch {} }, 3000).unref?.();
@@ -872,7 +926,31 @@ export function createVisualBrowserManager({
     emit(sess, false);
   }
 
+  /**
+   * Sign in yourself: the kept profile in an ordinary window of the person's browser, with no automation attached. Google refuses to sign in
+   * an automated browser and Cloudflare's "verify you are human" fails in one; in this window it is the person's own browser. Kairos's
+   * browser lets go of the profile while the window is open, and uses the sign-ins from it once it is closed.
+   */
+  async function normalWindow(sessionId, url = '') {
+    if (!homeProfile) throw Object.assign(new Error('This browser keeps no profile.'), { status: 409 });
+    if (normal && normal.exitCode === null) return { open: true, already: true };
+    const found = findBrowserImpl();
+    if (!found.found || !found.path) throw new Error('No Chrome, Microsoft Edge, or Chromium browser was found on this computer.');
+    let target = 'about:blank';
+    try { const u = new URL(String(url)); if (/^https?:$/.test(u.protocol)) target = u.href; } catch { /* a blank window */ }
+    for (const s of sessions.values()) if (s.profileKept && s.proc) await stopBrowser(s);
+    mkdirSync(homeProfile, { recursive: true });
+    rmSync(join(homeProfile, 'DevToolsActivePort'), { force: true });
+    homeOwner = NORMAL_WINDOW;
+    normal = spawnImpl(found.path, [`--user-data-dir=${homeProfile}`, '--no-first-run', '--no-default-browser-check', '--new-window', target], { stdio: 'ignore', windowsHide: false });
+    normal.once('exit', () => { normal = null; if (homeOwner === NORMAL_WINDOW) homeOwner = null; const s = sessions.get(String(sessionId)); if (s) { addStep(s, 'person', 'You closed the sign-in window: the sign-ins in it are used now'); emit(s, true); } });
+    normal.once('error', () => { normal = null; if (homeOwner === NORMAL_WINDOW) homeOwner = null; });
+    return { open: true };
+  }
+
   return {
+    withPage,
+    normalWindow,
     available() {
       return findBrowserImpl();
     },
@@ -1135,6 +1213,45 @@ export function createVisualBrowserManager({
       }
       const snap = await takeSnapshot(sess);
       return { snapshot: snap, text: report(sess, snap, { scrolled: true }) };
+    },
+
+    /**
+     * The person's own hands on the same page as the agent (the side panel's Browser): typing an address, going back, clicking, scrolling, typing.
+     * Sign-ins made here are the agent's too, which is the point. Addresses go through the same check as the agent's.
+     */
+    async person(sessionId, action = {}, { workspacePath = null } = {}) {
+      const sess = await ensureSession(sessionId), cdp = sess.cdp, kind = String(action.kind ?? '');
+      const point = v => Math.max(0, Math.min(4000, Math.round(Number(v) || 0))), mods = Math.max(0, Math.min(15, Number(action.modifiers) || 0));
+      if (kind === 'open') {
+        const typed = String(action.url ?? '').trim();
+        if (!typed) throw new Error('Type an address.');
+        const words = !/^[a-z][a-z0-9+.-]*:/i.test(typed) && (/\s/.test(typed) || !/\.[a-z]{2,}(?:[/:?#]|$)|^localhost(?::|$)/i.test(typed));
+        const target = validateBrowserTarget(words ? `https://duckduckgo.com/?q=${encodeURIComponent(typed)}` : /^localhost/i.test(typed) ? `http://${typed}` : typed, { hostPort: typeof hostPort === 'function' ? hostPort() : hostPort, forbiddenPorts: typeof forbiddenPorts === 'function' ? forbiddenPorts() : forbiddenPorts, workspacePath });
+        sess.isLocalStage = false; sess.stageHtml = null; addStep(sess, 'person', `You opened ${target.displayUrl}`);
+        await navigate(sess, target.url); await waitForLoad(sess, 9000);
+      } else if (kind === 'back' || kind === 'forward') {
+        const h = await cdp.send('Page.getNavigationHistory'), to = h.entries[h.currentIndex + (kind === 'back' ? -1 : 1)];
+        if (to) { await cdp.send('Page.navigateToHistoryEntry', { entryId: to.id }); await waitForLoad(sess, 9000); }
+      } else if (kind === 'reload') { await cdp.send('Page.reload', {}); await waitForLoad(sess, 9000); }
+      else if (kind === 'mouse') {
+        const type = { down: 'mousePressed', up: 'mouseReleased', move: 'mouseMoved' }[action.type];
+        if (!type) throw new Error('Unknown mouse event.');
+        await cdp.send('Input.dispatchMouseEvent', { type, x: point(action.x), y: point(action.y), button: type === 'mouseMoved' ? 'none' : ['left', 'middle', 'right'][action.button] ?? 'left', clickCount: type === 'mouseMoved' ? 0 : Math.max(1, Math.min(3, Number(action.clicks) || 1)), modifiers: mods });
+      } else if (kind === 'wheel') await cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: point(action.x), y: point(action.y), deltaX: Math.max(-4000, Math.min(4000, Number(action.dx) || 0)), deltaY: Math.max(-4000, Math.min(4000, Number(action.dy) || 0)), modifiers: mods });
+      else if (kind === 'key') {
+        const key = String(action.key ?? '').slice(0, 32), code = String(action.code ?? '').slice(0, 32), vk = Math.max(0, Math.min(255, Number(action.keyCode) || 0)), printable = key.length === 1 && !(mods & 2) && !(mods & 4);
+        await cdp.send('Input.dispatchKeyEvent', { type: printable ? 'keyDown' : 'rawKeyDown', key, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers: mods, ...(printable ? { text: key, unmodifiedText: key } : key === 'Enter' ? { text: '\r' } : {}) });
+        await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers: mods });
+      } else if (kind === 'text') await cdp.send('Input.insertText', { text: String(action.text ?? '').slice(0, 20_000) });
+      else if (kind === 'size') {
+        // The page as wide as the panel shows it ("fit"), or the usual desktop size: the agent reads the same page either way.
+        const w = Math.max(320, Math.min(1920, Math.round(Number(action.width) || 1280))), h = Math.max(320, Math.min(1600, Math.round(Number(action.height) || 800)));
+        sess.viewport = { width: w, height: h, preset: action.fit ? 'custom' : 'desktop' };
+        await cdp.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: w < 600 }); await sleep(150); await captureFrame(sess);
+      } else if (kind !== 'watch') throw new Error('Unknown browser action.');
+      if (['open', 'back', 'forward', 'reload'].includes(kind)) { await takeSnapshot(sess); }
+      else { await ensureScreencast(sess); if (kind === 'watch' && !sess.frame) await captureFrame(sess); emit(sess, kind === 'watch'); }
+      return publicView(sess, kind === 'watch');
     },
 
     async setViewport(sessionId, { preset = 'desktop', width, height }) {

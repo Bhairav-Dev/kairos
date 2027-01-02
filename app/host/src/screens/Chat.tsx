@@ -1,5 +1,7 @@
 import {localeTag} from '../lib/i18n';
+import { VoiceBar } from '../components/VoiceBar';
 import { tr } from '../lib/i18n';
+import { speedParts, speedTitle } from '../lib/speed-line';
 import { sessionTitle } from '../lib/session-title';
 import { pauseForUpdate, resumeAfterUpdate } from '../lib/agent-pause';
 import { UsageDashboard } from '../components/UsageDashboard';
@@ -20,6 +22,7 @@ import { ArtifactPanel } from '../components/ArtifactPanel';
 import { LiveBrowserPanel } from '../components/LiveBrowserPanel';
 import { browserTabId, closeBrowserSession, useBrowserView } from '../lib/browser-view';
 import { PreviewResizeHandle } from '../components/PreviewResizeHandle';
+import { useSide } from '../lib/side';
 import { DEFAULT_PREVIEW_FRACTION, PREVIEW_SPLIT_KEY, previewWidth } from '../lib/preview-layout';
 import { ComposerControls } from '../components/ComposerControls';
 import { ChatPhotos } from '../components/ChatPhotos';
@@ -34,7 +37,7 @@ import { GoalBar } from '../components/GoalBar';
 import { PlanCard, PlanPanel, QueuedMessages } from '../components/PlanCard';
 import { FolderChip } from '../components/FolderChip';
 import { DropZone, DROP_EVENT, pastedFiles } from '../components/DropZone';
-import { ActivityLine, DraftLines, FileCard, FilesSummary, SkillsUsed, WorkingFiles } from '../components/Deliverables';
+import { ActivityLine, DraftLines, FileCard, FilesSummary, MemoryUsed, SkillsUsed, WorkingFiles } from '../components/Deliverables';
 import { queueMessage, usePlan, usePlanQuiet } from '../lib/plan';
 import { plainFailureText } from '../lib/plain-errors';
 import { contextRecovery } from '../lib/context-recovery';
@@ -50,7 +53,7 @@ import { memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Markdown } from '../components/Markdown';
 import { Btn, Dialog, Icon, IconBtn, ErrorNotice, type IconName } from '../components/ui';
 import { composerCap, scrollBehavior } from '../lib/responsive';
-import { relTime, cx, duration, tokens, tps } from '../lib/format';
+import { relTime, cx } from '../lib/format';
 import { chosenRemote, hasModelToChat, showNoModelHint } from '../lib/composer-model';
 import { addQuote, clearQuotes, removeQuote, createSubagentExample, getState, go, parkMessage, takeParked, pushToast, setPreviewTabClosed, setPreviewPanelClosed, branchFrom, markRead, retryLast, selectSession, rewindTo, sendMessage, steerMessage, stopStreaming, useStore, } from '../lib/store';
 import { CopyBtn } from '../components/CopyBtn';
@@ -175,7 +178,9 @@ export function ChatScreen() {
     useEffect(() => { if (planRunId && planTabId && !session?.closedPreviews?.includes(planTabId)) setSelectedPreview(planTabId); }, [planRunId]);
     const browserView = useBrowserView(session?.id);
     const liveBrowserId = session ? browserTabId(session.id) : '';
-    const browserTab = browserView?.active ? [{ id: liveBrowserId, title: tr('Browser'), icon: 'computer' as const, controls: 'browser-content' }] : [];
+    // With the side panel open its Browser tab shows the page: the chat does not show it a second time.
+    const sideOpen = useSide().open;
+    const browserTab = browserView?.active && !sideOpen ? [{ id: liveBrowserId, title: tr('Browser'), icon: 'computer' as const, controls: 'browser-content' }] : [];
     const browserShown = browserTab.length > 0 && selectedPreview === liveBrowserId;
     const latestBrowserStepId = browserView?.active ? (browserView.steps.at(-1)?.id ?? 'active') : '';
     const seenBrowserStepRef = useRef<string>('');
@@ -970,6 +975,7 @@ function Composer({ composerRef, loaded, streaming, onSubmit, onKey, session, on
           {tr(fileError ? <ErrorNotice message={fileError} action={tr("Dismiss")} onRetry={() => setFileError('')}/> : null)}
           {tr(chatMode !== 'chat' ? <FolderChip chatId={session?.id} disabled={streaming} hasMessages={(session?.messages.length ?? 0) > 0}/> : null)}
           <GoalBar chatId={session?.id}/>
+          <VoiceBar/>
           {tr(quoteList.length ? <div className="quotes">{tr(quoteList.map(q => <div className="quote" key={q.id}><button type="button" className="quote__body" title={tr("Go to the quoted message")} onClick={() => document.querySelector(`[data-message-id="${CSS.escape(q.messageId)}"]`)?.scrollIntoView({ block: 'center', behavior: scrollBehavior() })}><span className="xs muted">{tr(q.role === 'user' ? "Quoting you" : "Quoting the assistant")}</span><span className="quote__text">{cleanQuotePreview(q.text) || q.text}</span></button><IconBtn name="x" size={14} title={tr("Remove this quote")} onClick={() => removeQuote(session!.id, q.id)}/></div>))}</div> : null)}
           {tr(parkedList.length ? <div className="parked" role="status">{tr(parkedList.map((text, i) => <div className="parked__item" key={`${i}-${text}`}><span className="xs muted">{tr("Waiting to send")}</span><span className="parked__text" title={text}>{text}</span><IconBtn name="x" size={14} title={tr("Take back")} onClick={() => { const back = takeParked(session!.id, i); if (back !== undefined && !draftRef.current.trim()) setDraft(back); }}/></div>))}</div> : null)}
           <div className="st-composer" data-awaiting-answer={awaitingQuestion || undefined}>
@@ -1133,6 +1139,7 @@ function MessageView({ message: m, isLast, onEditPrompt, onPreview, onClosePrevi
         {tr(m.streaming && m.content && !m.drafts?.length && (!grouped || m.blocks!.at(-1)?.kind === 'text') ? <span className="caret" aria-hidden="true"/> : null)}
       </div> : null)}
       {tr(m.streaming && m.deliverables?.length && !m.timeSkipId ? <WorkingFiles files={m.deliverables} sessionId={activeSession ?? ''} onPreview={onPreview}/> : null)}
+      {tr(m.recalled?.length && !m.streaming ? <MemoryUsed recalled={m.recalled} open={id => { selectSession(id); go('chat', id); }}/> : null)}
       {tr(m.skills?.length && !m.streaming ? <SkillsUsed skills={m.skills}/> : null)}
       {tr(m.deliverables?.length && !m.streaming ? <div className="deliverables">{m.deliverables.length >= COMPACT_FILES_FROM ? <FilesSummary files={m.deliverables} answer={m.content} sessionId={activeSession ?? ''} onPreview={onPreview}/> : m.deliverables.map(f => <FileCard key={f.path} file={f} sessionId={activeSession ?? ''} onPreview={onPreview}/>)}</div> : null)}
       {tr(m.streaming && isLast && !m.timeSkipId ? <StatusLine sessionId={activeSession} startedAt={Date.parse(m.at) || Date.now()} tokens={m.tokens} tps={m.tps} stageTitle={stageSummary?.activeTitle} completedStages={stageSummary?.doneCount ?? 0} hasContent={!!m.content.trim()} hasReasoning={!!m.reasoning}/> : null)}
@@ -1148,7 +1155,8 @@ function MessageView({ message: m, isLast, onEditPrompt, onPreview, onClosePrevi
             <IconBtn name="quote" title={tr("Quote")} size={16} onClick={() => activeSession && addQuote(activeSession, m.content, m.id, 'assistant')}/>
             <IconBtn name="branch" title={tr("Branch from here")} size={16} onClick={() => onRequestBranch(m.id)}/>
           </span>
-          {tr(m.tokens || m.tps || m.durationMs ? <span className="xs muted response-stats">{tr(m.tokens ? `${tokens(m.tokens)} tokens` : '')}{tr(m.tps ? ` · ${tps(m.tps)} tok/s` : '')}{tr(m.durationMs ? ` · ${duration(m.durationMs)}` : '')}{tr(m.demo ? ' · Example' : '')}</span> : null)}
+          {/* Kairos: reading and writing speed of this answer (lib/speed-line.ts), the details on hover */}
+          {speedParts(m).length ? <span className="xs muted response-stats speed-line" title={speedTitle(m)}>{speedParts(m).join(' · ')}</span> : null}
         </div>) : null)}
     </div>);
 }

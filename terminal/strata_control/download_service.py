@@ -174,7 +174,7 @@ def _detached(cmd: list, log: Path, env: dict | None = None) -> subprocess.Popen
 def _file_entry(f: dict, dest: Path | None = None) -> dict:
     name = f["name"]
     to = f.get("to") or str((dest or Path.cwd()) / name)
-    return {"name": name, "to": str(to), "bytes": int(f.get("bytes") or 0), "sha256": f.get("sha256"), "key": f.get("key"), "role": f.get("role"),
+    return {"name": name, "to": str(to), "bytes": int(f.get("bytes") or 0), "sha256": f.get("sha256"), "key": f.get("key"), "role": f.get("role"), "url": f.get("url"),
             "state": "queued", "done_bytes": 0, "total_bytes": int(f.get("bytes") or 0), "phase": None, "verify_done": 0}
 
 
@@ -428,7 +428,7 @@ def run_item(item_id: str, *, child: Callable[[dict, Path], list] | None = None,
             return item["state"] if item else "gone"
         item.update(state="running", error=None, want=None, started=item.get("started") or time.time())
         _save(data)
-        spec = {"files": [{"name": f["name"], "to": f["to"], "bytes": f["bytes"], "sha256": f.get("sha256"), "key": f.get("key"), "role": f.get("role"),
+        spec = {"files": [{"name": f["name"], "to": f["to"], "bytes": f["bytes"], "sha256": f.get("sha256"), "key": f.get("key"), "role": f.get("role"), "url": f.get("url"),
                            "skip": f["state"] == "done"} for f in item["files"]], "family": item.get("family"), "model": item.get("model")}
     spec_file = folder() / f"{item_id}.job.json"
     spec_file.write_text(json.dumps(spec), encoding="utf-8")

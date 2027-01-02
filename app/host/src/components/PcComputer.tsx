@@ -20,6 +20,7 @@ export function PcComputer(props: Omit<React.ComponentProps<typeof PcFitCard>, '
   const vramUsed = bytesGb(nativeHw?.gpu_mem_used) ?? hostVramUsed;
   const ramUsed = bytesGb(nativeHw?.ram_used) ?? hostRamUsed;
   const diskRead = useStore(s => tenth(s.monitor?.hardware?.diskReadGbs));
+  const powerHeld = useStore(s => s.monitor?.hardware?.powerHeld?.text ?? null);
   useEffect(() => {
     const ask = () => { if (typeof document === 'undefined' || document.visibilityState !== 'hidden') void api.get('/api/monitor').catch(() => undefined); };
     ask();
@@ -32,6 +33,7 @@ export function PcComputer(props: Omit<React.ComponentProps<typeof PcFitCard>, '
     freeVramGb: vramUsed !== null && vramTotal > 0 ? Math.max(0, Math.round((vramTotal - vramUsed) * 10) / 10) : null,
     freeRamGb: ramUsed !== null && props.ramGb ? Math.max(0, Math.round((props.ramGb - ramUsed) * 10) / 10) : null,
     diskReadGbs: diskRead,
+    powerHeld,
   };
   return <PcFitCard {...props} live={live}/>;
 }

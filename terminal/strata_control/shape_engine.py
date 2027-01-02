@@ -35,7 +35,11 @@ SHAPE_RE = re.compile(r"[a-z][a-z0-9_]{1,21}[a-z0-9]")                    # q4_l
 RESERVED = frozenset({"strata-engine", "strata-dsv41", "strata-control", "strata-vision", "strata-device", "strata-terminal", "strata-app", "strata-drafter"})
 #: The reason, inside WORDS["start_failed"]'s "...did not start correctly ({why})", when a shape engine cannot say its shape (owner, 11-09)
 NO_SHAPE_ANSWER = "it does not say which model shape it was built for"
-KEEP_VERSIONS = 2                                                           # the installed shape engine and the one before it
+KEEP_VERSIONS = 2                                                           # (Strata's rule; Kairos keeps every engine folder, see _prune)
+#: Kairos (2027-01-01): an engine folder is the owner's. A model install or a model start never fetches a newer engine when one is installed,
+#: and nothing ever deletes an engine folder; the owner updates with the explicit Update (`refresh`, `strata update`) and removes old folders by hand.
+#: STRATA_ENGINE_AUTO_UPDATE=1 puts Strata's own behaviour back for `ensure` (fetch a newer engine on install and start); folders are still never removed.
+AUTO_UPDATE_ENV = "STRATA_ENGINE_AUTO_UPDATE"
 #: What a person reads in the lines below where "{model}" stands: the model's title ("Q4 Lite Shape"), not the geometry's name (q4_lite). One switch: False puts the geometry
 #: name back everywhere (the owner decides; `strata components engine` and the JSON always name the shape).
 USE_TITLE = True
@@ -71,9 +75,29 @@ WORDS = {
 
 # ---------------------------------------------------------------------------------------------- names
 
+def _pc_backend() -> str | None:
+    """The engine backend of this PC ("cuda" / "hip" / "sycl" / "metal"), None when it cannot be told.  Never raises."""
+    try:
+        return ec.detect_backend()[0]
+    except Exception:                                        # noqa: BLE001 - not judged
+        return None
+
+
+def label(shape: str, title: str | None = None, backend: str | None = None) -> str:
+    """The plain name of the engine of `shape` for a person: the model's title when there is one, else (one engine, owner decision 2026-12-14) the model's own name from PROGRAM_TITLES, never the
+    geometry's name `q4_lite` or the component id `strata-q4-lite`; the id stays in the JSON and the details.  AMD (hip) keeps today's text: there `strata-q4-lite` is a real program (`backend`,
+    else this PC's)."""
+    if isinstance(title, str) and title.strip():
+        return title.strip()
+    name = PROGRAM_TITLES.get(shape)
+    if name and (backend or _pc_backend()) != "hip":
+        return name
+    return shape
+
+
 def shown(shape: str, title: str | None = None) -> str:
-    """The name a person reads for the engine of `shape`: the model's title when there is one (and USE_TITLE), else the shape's name."""
-    return title.strip() if USE_TITLE and isinstance(title, str) and title.strip() else shape
+    """The name a person reads for the engine of `shape`: the model's title when there is one (and USE_TITLE), else its plain label (label), else the shape's name."""
+    return label(shape, title) if USE_TITLE else shape
 
 
 def title_from_feed(feed, shape: str) -> str | None:
@@ -372,17 +396,9 @@ def planned_package(shape: str, components: Path | None = None, hardware: dict |
 
 
 def _prune(shape_root: Path, shape: str, keep_name: str) -> list[str]:
-    """Keep the newest `KEEP_VERSIONS` packages of the shape; remove the older ones unless a running engine uses them."""
-    from strata_control import folder_use, longpath
-    found, _ = ec.scan(shape_root, component_id(shape))
-    ordered = sorted(found, key=lambda item: (ec._version_key(item.version), item.root.name), reverse=True)
-    removed = []
-    for item in ordered[KEEP_VERSIONS:]:
-        if item.root.name == keep_name or folder_use.in_use(item.root):
-            continue
-        shutil.rmtree(longpath.long_path(item.root), ignore_errors=True)
-        removed.append(item.root.name)
-    return removed
+    """Kairos: removes nothing. Strata kept the newest `KEEP_VERSIONS` packages and deleted the rest after an update; in Kairos every engine
+    folder stays until its owner deletes it (a model install on 2027-01-01 deleted three engine builds the owner kept on purpose)."""
+    return []
 
 
 def decide_one(feed, ctx, shape: str, title: str | None = None) -> dict:
@@ -409,7 +425,7 @@ def title_of(shape: str) -> str | None:
     if shape == INKLING_SHAPE:
         from strata_control import inkling_family
         return inkling_family.TITLE
-    return None
+    return PROGRAM_TITLES.get(shape) if _pc_backend() != "hip" else None          # Qwen4-35B-A3B: its own name, not `q4_lite` (AMD keeps today's text)
 
 
 def install_staged(ctx, component: "ec.EngineComponent", folder: Path, archive: Path, fmt: str, total: int) -> dict:
@@ -579,6 +595,43 @@ LOCK_WAIT_S = 120.0
 LOCK_POLL_S = 1.0
 
 
+def refresh(shape: str, source: str, *, components: Path | None = None, hardware: dict | None = None, emit: Callable[[str], None] = print, cancel=None,
+            title: str | None = None, progress: Callable[[int, int], None] | None = None) -> dict:
+    """The explicit "bring the engine of `shape` up to the feed's" of a person's Update (the Qwen4 v3 update, strata_control/qwen4_update.py): the same signed feed, download, checks and test start as
+    ``ensure`` / ``update_one``, but the outcome is a RESULT the caller can act on (``ensure`` hides an offline feed and a refused package behind the engine that is installed).  An engine that is current
+    downloads nothing.  ``progress(done, total)`` is the package download in bytes.
+    Returns {"ok", "changed", "status", "version", "note"}: ok False with the one plain line in ``note`` when the feed cannot be read, the package is refused or does not start, or there is no engine of
+    this shape for this PC and none installed; ok True otherwise (installed, updated, current, or nothing for this PC while one is installed).  Never raises for what goes wrong on a PC."""
+    from strata_control import acquisition, feed as feedmod, signing, updater
+    components = Path(components) if components else ec.components_dir()
+    hw = hardware or updater.detect_hardware()
+    have = newest_version(shape, components)
+    name = shown(shape, title)
+
+    def on_event(event: dict) -> None:
+        if event.get("event") == "progress" and progress is not None:
+            progress(int(event.get("done") or 0), int(event.get("total") or 0))
+        elif event.get("event") == "phase" and event.get("message") and event.get("phase") != "feed":
+            emit(event["message"])
+    ctx = updater.Context(components=components, source=source, trusted=signing.load_trusted_keys(), hardware=hw, cancel=cancel, feed_timeout=30.0, emit=on_event)
+    try:
+        with updater.update_lock(components):
+            state = updater.State(components)
+            try:
+                feed = updater.open_feed(ctx, state)
+            except feedmod.FeedError as exc:
+                return {"ok": False, "changed": False, "status": "feed", "version": have, "note": WORDS["fetch_failed"].format(model=name, why=str(exc).rstrip("."))}
+            state.save()
+            result = update_one(ctx, feed, shape, title=title)
+            state.save()
+    except (updater.UpdateError, feedmod.FeedError, signing.SignatureError, acquisition.AcquisitionRefused, OSError) as exc:
+        why = getattr(exc, "refused_why", None) or str(exc).rstrip(".")
+        return {"ok": False, "changed": False, "status": "failed", "version": have, "note": WORDS["newer_failed"].format(model=name, why=why, have=have) if have else WORDS["fetch_failed"].format(model=name, why=why)}
+    status = result.get("status")
+    ok = status in ("installed", "updated", "current") or (status == "none-for-this-pc" and bool(have))
+    return {"ok": ok, "changed": bool(result.get("changed")), "status": status, "version": newest_version(shape, components), "note": result.get("note") or ""}
+
+
 def ensure(shape: str, source: str, *, components: Path | None = None, hardware: dict | None = None, emit: Callable[[str], None] = print, cancel=None,
            quiet_when_current: bool = True, title: str | None = None, automatic: bool = False, progress: Callable[[int], None] | None = None) -> Path | None:
     """The engine of `shape` is installed and up to date, from the signed feed at `source` (a URL or a folder). Returns its program, or None with one plain line through `emit` when
@@ -591,6 +644,12 @@ def ensure(shape: str, source: str, *, components: Path | None = None, hardware:
     hw = hardware or updater.detect_hardware()
     have = newest_version(shape, components)
     name = shown(shape, title)
+    if have and os.environ.get(AUTO_UPDATE_ENV) != "1":
+        # Kairos: an installed engine is used as it is; a model install or start never fetches a newer one (only the explicit Update does)
+        try:
+            return find(shape, components, full=False, title=title).exe
+        except (ec.EngineMissing, ec.EngineIntegrityError):
+            pass                                                      # nothing installed can start: fetch one, as before (still never deleting any)
     if not have:
         emit(WORDS["fetching"].format(model=name))
     ctx = updater.Context(components=components, source=source, trusted=signing.load_trusted_keys(), hardware=hw, cancel=cancel,

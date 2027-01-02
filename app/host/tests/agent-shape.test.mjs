@@ -59,7 +59,8 @@ test('the profile adds a response-settings copy of each shapeable route (local, 
     proxyBase: 'http://127.0.0.1:8791/api/internal/agent-llm',
   });
   const local = profile.routes.find(r => r.kind === 'local');
-  assert.deepEqual(Object.keys(local.shaped), ['0', '2048', '8192', '32768']);
+  assert.deepEqual(Object.keys(local.shaped), ['0', '2048', '8192', '32768', 'a0', 'a2048', 'a8192', 'a32768']);   // Kairos: each budget also with Auto thinking (~a)
+  assert.equal(local.shaped.a8192, 'strata-local~a8192');
   assert.equal(local.shaped[8192], 'strata-local~s8192');
   assert.deepEqual(Object.keys(profile.shapeTargets).sort(), [...Object.values(local.shaped), ...Object.values(profile.routes.find(r => r.connectionId === 'lan').shaped)].sort());
   assert.equal(profile.shapeTargets['strata-local~s0'], 'http://127.0.0.1:9001');

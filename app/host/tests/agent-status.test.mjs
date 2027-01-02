@@ -222,3 +222,15 @@ test('other session errors are not retried, and Stop while waiting ends the wait
   const r = await createSessionWhenReady(async () => { throw new Error('x: waiting for shell'); }, { retryMs: 1, cancelled: () => true });
   assert.equal(r, null);
 });
+
+test('a message that waits behind another chat says so, and says it is read once it is', async () => {
+  const { StatusReporter, watchQueue, BUSY_STATUS } = await import('../server/agent/status.mjs');
+  let clock = 0, look = null, cleared = 0, queued = 1; const said = [];
+  const reporter = new StatusReporter({ emit: f => said.push(f.text), now: () => clock, gapMs: 0 });
+  const set = code => { clock += 1000; reporter.set({ phase: code === 'answering' ? 'answering' : 'waiting', code, text: code === 'answering' ? 'Writing the answer…' : 'Reading your message…' }); };
+  set('reading-prompt');
+  watchQueue(reporter, () => queued > 0, { timers: { set: fn => { look = fn; return {}; }, clear: () => cleared++ } });
+  clock += 1000; look(); look(); queued = 0; clock += 1000; look();
+  assert.deepEqual(said, ['Reading your message…', BUSY_STATUS, 'Reading your message…']);
+  set('answering'); queued = 1; look(); assert.equal(cleared, 1, 'the watch ends when the model begins'); assert.equal(said.at(-1), 'Writing the answer…');
+});

@@ -25,7 +25,7 @@ export interface HardwareCheck {
 
 export interface ProcessorInfo { id:string; socket:string; model:string; cores:number; threads:number; arch:string; ghz:number; logicalIds?:number[] }
 export interface CpuReading { id:string; utilizationPct:number|null }
-export interface GpuReading { id:string; temperatureC:number|null; utilizationPct:number|null; memoryUsedGb:number|null; /** The engine's own total for this device (hardware.gpus[].mem_total), when it reports one. */ memoryTotalGb?:number|null; source:string; sampledAt:string; powerW?:number|null; powerLimitW?:number|null; pcieGen?:number|null; pcieGenMax?:number|null; pcieWidth?:number|null; pcieRxMbs?:number|null; fanPct?:number|null; clockMhz?:number|null }
+export interface GpuReading { id:string; temperatureC:number|null; utilizationPct:number|null; memoryUsedGb:number|null; /** The engine's own total for this device (hardware.gpus[].mem_total), when it reports one. */ memoryTotalGb?:number|null; source:string; sampledAt:string; powerW?:number|null; powerLimitW?:number|null; /** The card's own limit (nvidia-smi power.default_limit); powerLimitW is the one enforced now. */ powerDefaultW?:number|null; pcieGen?:number|null; pcieGenMax?:number|null; pcieWidth?:number|null; pcieRxMbs?:number|null; fanPct?:number|null; clockMhz?:number|null }
 
 export interface GpuInfo {
   id?: string;
@@ -293,6 +293,8 @@ export interface MonitorState {
     cpuLoad?: number | null;
     powerW?: number | null;
     powerLimitW?: number | null;
+    /** A card held far below its own power limit (server/power-held.mjs), with what to tell the person; null when none is. */
+    powerHeld?: { id: string; limitW: number; defaultW: number; text: string } | null;
     pcieRxMbs?: number | null;
     /** CPU and SSD temperatures (only where this PC can give one) and the GPU energy used since the host started, in Wh (#3628). */
     cpuTempC?: number | null;
@@ -347,6 +349,8 @@ export interface ChatMessage {
   blocks?: import('./deliverables').MessageBlock[];
   /** The saved skills this reply used (the line under the answer), in the order they were loaded. */
   skills?: { name: string; description: string }[];
+  /** Earlier chats Kairos's memory added to the message behind this answer (server/memory/): where and when, best match first. */
+  recalled?: { chat: string; msg: string; at: string | null; title: string | null; score: number }[];
   /** Files the assistant made or changed in this reply, one card each. */
   deliverables?: import('./deliverables').Deliverable[];
   /** A line from the app itself (for example from /loop), never sent to the model. */
@@ -377,6 +381,10 @@ export interface ChatMessage {
   tokens?: number;
   tps?: number;
   promptTps?: number;
+  /** Kairos: prompt tokens read new for this answer and in how many ms, and how many the conversation cache already had. */
+  promptRead?: number;
+  promptMs?: number;
+  reused?: number;
   durationMs?: number;
   error?: string;
   /** What went wrong, as a code the page acts on (a context error offers its own recovery buttons). */
@@ -498,7 +506,7 @@ export interface Session {
   previewOpen?: string;
   closedPreviews?: string[];
   showcaseAgentStates?: boolean;
-  preferences?: { access?: 'read' | 'write' | 'full'; thinking?: string; thinkingBudget?: number; mode?: ChatMode; useTools?:boolean; /** false: plain conversation, no tools of any kind. */ agent?: boolean; /** This chat's API model; absent or null means the local model. */ remoteModel?: RemoteModelSelection | null };
+  preferences?: { access?: 'read' | 'write' | 'full'; thinking?: string; thinkingBudget?: number; /** Kairos: Auto thinking (components/EffortMenu.tsx). */ autoThink?: boolean; mode?: ChatMode; useTools?:boolean; /** false: plain conversation, no tools of any kind. */ agent?: boolean; /** This chat's API model; absent or null means the local model. */ remoteModel?: RemoteModelSelection | null };
   /** A branch does not have retained per-turn input usage. */
   statsAvailable?: boolean;
   id: string;
@@ -511,7 +519,7 @@ export interface Session {
   tokensIn: number;
   tokensOut: number;
   pinned?: boolean;
-  /** Put away without deleting immediately; archived chats are automatically removed after 7 days. */
+  /** Put away out of the list; Kairos keeps archived chats (they feed its memory) until the person deletes them. */
   archived?: boolean;
   /** ISO timestamp when this conversation was archived, used for 7-day automatic removal. */
   archivedAt?: string;

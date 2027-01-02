@@ -61,7 +61,7 @@ test('a chosen default is what the next conversation starts with, and is remembe
   assert.deepEqual(chat.preferences.mode, 'bypass');
   assert.deepEqual(chat.preferences.thinking, 'High');
   assert.deepEqual(chat.preferences.thinkingBudget, 8192);
-  assert.deepEqual(JSON.parse(memory.get(PREFS_KEY)).chatDefaults, { mode: 'bypass', thinking: 'High', thinkingBudget: 8192 }, 'the choice is saved with the other preferences');
+  assert.deepEqual(JSON.parse(memory.get(PREFS_KEY)).chatDefaults, { mode: 'bypass', thinking: 'High', thinkingBudget: 8192, autoThink: false }, 'the choice is saved with the other preferences');
 
   // A second load reads it back from storage, so it survives a restart.
   const again = await load({ [PREFS_KEY]: memory.get(PREFS_KEY), [SESSION_KEY]: memory.get(SESSION_KEY) });

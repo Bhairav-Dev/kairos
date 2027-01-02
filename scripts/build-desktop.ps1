@@ -34,7 +34,7 @@ function Copy-Tree([string]$From, [string]$To) {
 Write-Host '== Runtime parts'
 foreach ($part in 'node', 'harness', 'control') { Copy-Tree (Join-Path $StrataApp $part) (Join-Path $resources $part) }
 
-# The engine tools run from this repository's terminal\ (upstream 68d642d, Control 0.1.79); the installed Strata only gives the
+# The engine tools run from this repository's terminal\ (upstream v0.2.33 (4f07a6b), Control 0.1.83); the installed Strata only gives the
 # Python interpreter and its packages, which must be the ones that source was locked to.
 Write-Host '== Engine tools from terminal\'
 $terminal = Join-Path $repo 'terminal'
@@ -50,10 +50,10 @@ foreach ($file in Get-ChildItem $control -Recurse -File | Where-Object { $_.Full
   $ours = Join-Path $terminal $file.FullName.Substring($control.Length + 1)
   if (Test-Path -LiteralPath $ours) { Copy-Item -LiteralPath $ours -Destination $file.FullName -Force }
 }
-$bundle.version = '0.1.79'
+$bundle.version = '0.1.83'
 [IO.File]::WriteAllText((Join-Path $control 'BUNDLE.json'), ($bundle | ConvertTo-Json -Depth 12))
-[IO.File]::WriteAllText((Join-Path $control 'VERSION'), "0.1.79`n")
-[IO.File]::WriteAllText((Join-Path $control 'COMMIT'), "68d642db54d4e41054f74ff09d9d173dbcaa446d`n")
+[IO.File]::WriteAllText((Join-Path $control 'VERSION'), "0.1.83`n")
+[IO.File]::WriteAllText((Join-Path $control 'COMMIT'), "4f07a6b1821ddb9f367ed113d68341d7761b1ceb`n")
 $global:LASTEXITCODE = 0
 
 Push-Location $hostDir

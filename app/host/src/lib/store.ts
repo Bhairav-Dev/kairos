@@ -17,6 +17,7 @@ import { LoopScheduler } from './loop-runner';
 import { applyStatusFrame, clearStatus } from './live-status';
 import { isProgressiveActivityUpdate } from './work-log';
 import { approvalNeeded, questionAsked, workFinished } from './attention';
+import { say } from './say';
 import { applyGoalFrame } from './goal';
 import { tidyAnswer } from './answer-text';
 import { appendText, mergeDeliverable, readDeliverable, readGroup, readSkills, upsertGroup } from './deliverables';
@@ -235,13 +236,15 @@ export interface ChatDefaults {
   thinking: string;
   /** The most tokens one reply may spend thinking; 0 = no limit. */
   thinkingBudget: number;
+  /** Kairos: Auto thinking for new chats (components/EffortMenu.tsx). */
+  autoThink: boolean;
 }
 
 export const CHAT_MODE_CHOICES: ChatMode[] = ['chat', 'manual', 'plan', 'bypass'];
 export const CHAT_EFFORT_CHOICES = ['Off', 'Low', 'Medium', 'High', 'Max'];
 export const CHAT_BUDGET_CHOICES: number[] = [0, 2048, 8192, 32768];
 
-export const CHAT_DEFAULTS: ChatDefaults = { mode: 'manual', thinking: 'Medium', thinkingBudget: 0 };
+export const CHAT_DEFAULTS: ChatDefaults = { mode: 'manual', thinking: 'Medium', thinkingBudget: 0, autoThink: false };
 
 /** Keep only what the composer can actually offer: a hand-edited or older stored value must not leave a chat showing a choice that does nothing. */
 function validChatDefaults(value: unknown): ChatDefaults {
@@ -251,6 +254,7 @@ function validChatDefaults(value: unknown): ChatDefaults {
     mode: CHAT_MODE_CHOICES.includes(raw.mode as ChatMode) ? raw.mode as ChatMode : CHAT_DEFAULTS.mode,
     thinking,
     thinkingBudget: CHAT_BUDGET_CHOICES.includes(Number(raw.thinkingBudget)) ? Number(raw.thinkingBudget) : CHAT_DEFAULTS.thinkingBudget,
+    autoThink: raw.autoThink === true,
   };
 }
 
@@ -464,6 +468,9 @@ function set(patch: Partial<AppState> | ((s: AppState) => Partial<AppState>)) {
   }
   for (const l of listeners) l();
 }
+
+/** For code outside React (the voice) that follows the store. */
+export function subscribeStore(l: () => void) { return subscribe(l); }
 
 function subscribe(l: () => void) {
   listeners.add(l);
@@ -999,13 +1006,17 @@ export async function removeWorkspace(id: string) {
  * thirty of them and two matter. `Session.pinned` has existed in the type since
  * the beginning and was never written to.
  */
-export const ARCHIVED_CHAT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+/** How long an archived chat is kept. Strata deleted archived chats after seven days; Kairos keeps every chat (null = never deleted by
+ *  itself), because its memory is built from them (docs/MEMORY.md). A chat is deleted only when the person deletes it. */
+export const ARCHIVED_CHAT_RETENTION_MS: number | null = null;
 
 export function splitExpiredArchivedSessions(
   sessions: Session[],
   now = Date.now(),
   liveIds: ReadonlySet<string> = new Set(),
+  retention: number | null = ARCHIVED_CHAT_RETENTION_MS,
 ): { kept: Session[]; expired: Session[] } {
+  if (retention === null) return { kept: sessions, expired: [] };
   const kept: Session[] = [];
   const expired: Session[] = [];
   for (const s of sessions) {
@@ -1016,7 +1027,7 @@ export function splitExpiredArchivedSessions(
     // Only a chat that records WHEN it was archived can expire. A chat archived before archivedAt existed (0.2.23 and older) has no date: it
     // is never judged by its last update or its creation (that would delete every old archived chat at the first start); it is stamped first.
     const at = s.archivedAt ? Date.parse(s.archivedAt) : NaN;
-    if (Number.isFinite(at) && now - at >= ARCHIVED_CHAT_RETENTION_MS) {
+    if (Number.isFinite(at) && now - at >= retention) {
       expired.push(s);
     } else {
       kept.push(s);
@@ -1146,6 +1157,41 @@ function applyEvent(e: StreamEvent) {
       if (t.status === 'error') pushToast('error', 'Task failed', String(t.title ?? ''));
       else if (t.attention) { pushToast('warn', 'Task needs your yes', String(t.title ?? '')); void approvalNeeded(state.approvalNotify, String(t.title ?? '')); }
       else if (t.status === 'done') { pushToast('success', 'Task finished', String(t.title ?? '')); workFinished(state.doneSound, Infinity); }
+      break;
+    }
+    case 'side':
+      window.dispatchEvent(new CustomEvent('strata:side', { detail: data }));
+      break;
+    case 'library':
+      window.dispatchEvent(new Event('strata:library'));
+      break;
+    case 'signin': {
+      // Kairos signed in to a site with a saved login (site-logins.mjs).
+      const d = data as { site?: string; steps?: string[] };
+      if (d?.steps?.length) pushToast('info', say('Signed in to {0}', [String(d.site ?? '')]), say('With your saved login. The password stayed in the vault.'));
+      break;
+    }
+    case 'artifacts':
+      window.dispatchEvent(new Event('strata:artifacts'));
+      break;
+    case 'helpers': {
+      // Online helpers lost or found the internet (helpers-online.mjs): said once, the job goes on here.
+      window.dispatchEvent(new Event('strata:helpers'));
+      const what = (data as { what?: string; connection?: string | null })?.what, name = (data as { connection?: string | null })?.connection ?? 'the connection';
+      if (what === 'offline') pushToast('warn', say('Online helpers are off'), say('There is no internet connection to {0}. The job goes on, on this computer.', [name]));
+      else if (what === 'back') pushToast('info', say('Online helpers are back'), say('{0} answers again.', [name]));
+      break;
+    }
+    case 'todo': {
+      // The to-do list changed. A job that steps aside for a yes, and the end of the list, are said out loud.
+      window.dispatchEvent(new Event('strata:todo'));
+      const t = data as unknown as { asks?: { title: string; text: string }; report?: { done: number; attention: number; waiting: number; unsure: number } };
+      if (t.asks) { pushToast('warn', 'A job waits for you', `${t.asks.title}: ${t.asks.text}`.slice(0, 200)); void approvalNeeded(state.approvalNotify, t.asks.title); }
+      if (t.report) {
+        const r = t.report, open = r.attention + r.waiting;
+        pushToast(open ? 'warn' : 'success', 'The to-do list is through', [say('{0} done', [r.done]), r.unsure ? say('{0} could not be checked', [r.unsure]) : '', open ? say('{0} need you', [open]) : ''].filter(Boolean).join(' · '));
+        workFinished(state.doneSound, Infinity);
+      }
       break;
     }
     case 'chats':
@@ -2316,7 +2362,7 @@ export async function approvePlan(sessionId: string, planId: string) {
 /** "Start as goal" (and Resume on a paused plan): the host streams the run like any chat turn. */
 export async function startPlanGoal(planId: string) { await sendMessage('', { planId }); }
 
-export async function sendMessage(text: string, options: { fromLoop?: boolean; goalAction?: 'resume'; planId?: string; shown?: string; title?: string; markdown?: boolean; reattach?: string; requestId?: string; wake?: boolean } = {}) {
+export async function sendMessage(text: string, options: { fromLoop?: boolean; goalAction?: 'resume'; planId?: string; shown?: string; title?: string; markdown?: boolean; reattach?: string; requestId?: string; wake?: boolean; voice?: boolean } = {}) {
   // `reattach`: a turn the host is still running for this chat (or finished while the page was away) is taken over again after a reload, not started.
   const reattach = options.reattach;
   if (state.streaming && !reattach) {
@@ -2460,8 +2506,12 @@ export async function sendMessage(text: string, options: { fromLoop?: boolean; g
         ...(state.sessions.find(s=>s.id===sessionId)?.preferences?.agent===false?{agent:false}:{}),
         thinking:state.sessions.find(s=>s.id===sessionId)?.preferences?.thinking??((()=>{/* Inkling-2-Mini's default level is Low (0.2.21), Ling-3.2-Air's is Off (it thinks only when asked), the menu shows the same */const n=nativeState();const i:any=n?.instances.find((x:any)=>x.id===n.defaultId)??n?.instances[0];const is=(arch:string,name:RegExp)=>!state.remoteModel&&!!i&&(i.arch===arch||name.test(String(i.model??i.apiModelId??'')));return is('qwen4exp_q4_lite',/^qwen4-35b-a3b/i)?'High':is('inkling2_loop',/^inkling-2-mini/i)?'Low':is('ling32',/^ling-3\.2-air/i)?'Off':'Medium';})()),
         thinkingBudget:state.sessions.find(s=>s.id===sessionId)?.preferences?.thinkingBudget??0,
+        // Kairos: Auto thinking, the chat's switch or the default for new chats (server/agent/llm-shape.mjs)
+        autoThink:state.sessions.find(s=>s.id===sessionId)?.preferences?.autoThink??state.chatDefaults.autoThink??false,
         // The Mode menu's choice for this chat, read when the turn starts; the host applies it to the agent.
         mode:state.sessions.find(s=>s.id===sessionId)?.preferences?.mode??'manual',
+        // Said out loud (voice.ts): the host asks for an answer to speak, and the thinking is kept short so the reply comes soon.
+        ...(options.voice ? { voice: true } : {}),
         // So a skill narrowed to another workspace does not fire here.
         workspaceId: workspaceIdForSession(state.workspaces, state.sessions.find(s => s.id === sessionId)) ?? state.activeWorkspace,
       },
@@ -2575,6 +2625,9 @@ export async function sendMessage(text: string, options: { fromLoop?: boolean; g
         } else if (type === 'deliverable') {
           const file = readDeliverable(frame);
           if (file) patchAssistant(m => ({ ...m, deliverables: mergeDeliverable(m.deliverables, file) }));
+        } else if (type === 'memory-recall' && Array.isArray(frame.items)) {
+          const recalled = (frame.items as Record<string, unknown>[]).filter(i => typeof i?.chat === 'string').slice(0, 5).map(i => ({ chat: String(i.chat), msg: String(i.msg ?? ''), at: typeof i.at === 'string' ? i.at : null, title: typeof i.title === 'string' ? i.title : null, score: Number(i.score) || 0 }));
+          if (recalled.length) patchAssistant(m => ({ ...m, recalled }));
         } else if (type === 'skills-used') {
           const skills = readSkills(frame);
           if (skills.length) patchAssistant(m => ({ ...m, skills }));
@@ -2629,6 +2682,10 @@ export async function sendMessage(text: string, options: { fromLoop?: boolean; g
             usageSource: frame.usageSource === 'reported' || frame.usageSource === 'demo' ? frame.usageSource : 'unavailable',
             tps: typeof frame.tps === 'number' ? frame.tps : m.tps,
             promptTps: typeof frame.promptTps === 'number' ? frame.promptTps : m.promptTps,
+            // Kairos: the prompt's split for the speed line (lib/speed-line.ts)
+            promptRead: typeof frame.promptRead === 'number' ? frame.promptRead : m.promptRead,
+            promptMs: typeof frame.promptMs === 'number' ? frame.promptMs : m.promptMs,
+            reused: typeof frame.reused === 'number' ? frame.reused : m.reused,
           }));
           turnFinished = true;
           // The final text is in `state`: write it once now instead of waiting for the coalescing timer.

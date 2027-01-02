@@ -8,6 +8,10 @@
 
 import { createInterface } from 'node:readline';
 import { VISUAL_BROWSER_TOOLS } from '../visual-browser-tools.mjs';
+import { VAULT_TOOLS } from '../vault.mjs';
+import { ARTIFACT_TOOLS } from '../artifact-library.mjs';
+import { MEDIA_TOOLS } from '../media-tools.mjs';
+import { MEMORY_TOOLS } from '../memory/tools.mjs';
 
 const API_BASE = process.env.STRATA_VISUAL_BROWSER_API || '';
 const TOKEN = process.env.STRATA_VISUAL_BROWSER_TOKEN || '';
@@ -70,10 +74,11 @@ rl.on('line', async line => {
         jsonrpc: '2.0',
         id: req.id,
         result: {
-          tools: VISUAL_BROWSER_TOOLS.map(t => ({
+          tools: [...VISUAL_BROWSER_TOOLS, ...VAULT_TOOLS, ...ARTIFACT_TOOLS, ...MEDIA_TOOLS, ...MEMORY_TOOLS].map(t => ({
             name: t.name,
             description: t.description,
             inputSchema: t.parameters,
+            ...(t.annotations ? { annotations: t.annotations } : {}),   // read-only tools (memory search) may run in Read only mode
           })),
         },
       });

@@ -41,6 +41,8 @@ const BROWSER_LOOKING = new Set(['browser_snapshot', 'browser_take_screenshot', 
 const VISUAL_BROWSER_SERVER = 'mcp__strata-visual-browser__';
 const VISUAL_BROWSER_LOOKING = new Set(['snapshot', 'scroll', 'hover', 'inspect_design', 'set_viewport', 'screenshot', 'console', 'get_text', 'get_url', 'wait']);
 const visualName = tool => tool.slice(VISUAL_BROWSER_SERVER.length).replace(/^browser_/, '');
+/** Kairos's memory tools on the same server (server/memory/tools.mjs): they only read earlier chats, so they never ask and run in Plan. */
+const OWN_LOOKING = new Set(['memory_search', 'memory_read']);
 /** Strata's cognitive memory & workspace index tool server (`strata-memory`). Reading/searching is allowed in Plan; saving/forgetting notes is allowed in Manual. */
 const MEMORY_SERVER = 'mcp__strata-memory__';
 const MEMORY_LOOKING = new Set(['memory_recall', 'memory_list', 'workspace_search']);
@@ -374,7 +376,7 @@ function browserDecision(name, args) {
 }
 
 function visualBrowserDecision(name, args) {
-  if (VISUAL_BROWSER_LOOKING.has(name)) return null;
+  if (VISUAL_BROWSER_LOOKING.has(name) || OWN_LOOKING.has(name)) return null;
   if (name === 'open') return { kind: 'ask', reason: `Open the web page ${clip(args.url, 200)}` };
   if (name === 'click') return { kind: 'ask', reason: `Click on the page${args.target ? `: ${clip(args.target, 120)}` : ''}` };
   if (name === 'search') return { kind: 'ask', reason: `Search the web for ${clip(args.query, 160)}` };
@@ -396,7 +398,7 @@ export function planDecision(exec) {
   const tool = String(exec.name ?? '');
   if (!tool.startsWith('mcp__') || tool.startsWith(LOOK_ONLY_SERVER)) return null;
   if (tool.startsWith(MEMORY_SERVER) && MEMORY_LOOKING.has(tool.slice(MEMORY_SERVER.length))) return null;
-  if (tool.startsWith(VISUAL_BROWSER_SERVER) && VISUAL_BROWSER_LOOKING.has(visualName(tool))) return null;
+  if (tool.startsWith(VISUAL_BROWSER_SERVER) && (VISUAL_BROWSER_LOOKING.has(visualName(tool)) || OWN_LOOKING.has(visualName(tool)))) return null;
   return { kind: 'deny', reason: 'Plan mode only looks and changes nothing, so it cannot use this tool. Switch to Manual or Bypass to use it.' };
 }
 
