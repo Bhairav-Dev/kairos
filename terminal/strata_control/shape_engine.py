@@ -35,7 +35,11 @@ SHAPE_RE = re.compile(r"[a-z][a-z0-9_]{1,21}[a-z0-9]")                    # q4_l
 RESERVED = frozenset({"strata-engine", "strata-dsv41", "strata-control", "strata-vision", "strata-device", "strata-terminal", "strata-app", "strata-drafter"})
 #: The reason, inside WORDS["start_failed"]'s "...did not start correctly ({why})", when a shape engine cannot say its shape (owner, 11-09)
 NO_SHAPE_ANSWER = "it does not say which model shape it was built for"
-KEEP_VERSIONS = 2                                                           # the installed shape engine and the one before it
+KEEP_VERSIONS = 2                                                           # (Strata's rule; Kairos keeps every engine folder, see _prune)
+#: Kairos (2027-01-01): an engine folder is the owner's. A model install or a model start never fetches a newer engine when one is installed,
+#: and nothing ever deletes an engine folder; the owner updates with the explicit Update (`refresh`, `strata update`) and removes old folders by hand.
+#: STRATA_ENGINE_AUTO_UPDATE=1 puts Strata's own behaviour back for `ensure` (fetch a newer engine on install and start); folders are still never removed.
+AUTO_UPDATE_ENV = "STRATA_ENGINE_AUTO_UPDATE"
 #: What a person reads in the lines below where "{model}" stands: the model's title ("Q4 Lite Shape"), not the geometry's name (q4_lite). One switch: False puts the geometry
 #: name back everywhere (the owner decides; `strata components engine` and the JSON always name the shape).
 USE_TITLE = True
@@ -392,17 +396,9 @@ def planned_package(shape: str, components: Path | None = None, hardware: dict |
 
 
 def _prune(shape_root: Path, shape: str, keep_name: str) -> list[str]:
-    """Keep the newest `KEEP_VERSIONS` packages of the shape; remove the older ones unless a running engine uses them."""
-    from strata_control import folder_use, longpath
-    found, _ = ec.scan(shape_root, component_id(shape))
-    ordered = sorted(found, key=lambda item: (ec._version_key(item.version), item.root.name), reverse=True)
-    removed = []
-    for item in ordered[KEEP_VERSIONS:]:
-        if item.root.name == keep_name or folder_use.in_use(item.root):
-            continue
-        shutil.rmtree(longpath.long_path(item.root), ignore_errors=True)
-        removed.append(item.root.name)
-    return removed
+    """Kairos: removes nothing. Strata kept the newest `KEEP_VERSIONS` packages and deleted the rest after an update; in Kairos every engine
+    folder stays until its owner deletes it (a model install on 2027-01-01 deleted three engine builds the owner kept on purpose)."""
+    return []
 
 
 def decide_one(feed, ctx, shape: str, title: str | None = None) -> dict:
@@ -648,6 +644,12 @@ def ensure(shape: str, source: str, *, components: Path | None = None, hardware:
     hw = hardware or updater.detect_hardware()
     have = newest_version(shape, components)
     name = shown(shape, title)
+    if have and os.environ.get(AUTO_UPDATE_ENV) != "1":
+        # Kairos: an installed engine is used as it is; a model install or start never fetches a newer one (only the explicit Update does)
+        try:
+            return find(shape, components, full=False, title=title).exe
+        except (ec.EngineMissing, ec.EngineIntegrityError):
+            pass                                                      # nothing installed can start: fetch one, as before (still never deleting any)
     if not have:
         emit(WORDS["fetching"].format(model=name))
     ctx = updater.Context(components=components, source=source, trusted=signing.load_trusted_keys(), hardware=hw, cancel=cancel,

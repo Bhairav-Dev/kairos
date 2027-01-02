@@ -81,6 +81,10 @@ Guides for each feature: the [wiki](https://github.com/Bhairav-Dev/kairos/wiki).
 
 ### Fixed
 
+- **A model install deleted engine builds.** Installing or starting a model fetched the newest engine from Strata's feed and then deleted
+  every engine folder but the two newest, including engine builds kept on purpose. Kairos now uses the engine that is installed: a model
+  install or start never fetches a newer one, and no engine folder is ever deleted. Engines change only with the explicit Update, and old
+  folders stay until you remove them. `STRATA_ENGINE_AUTO_UPDATE=1` brings back Strata's fetch on install and start (folders are still kept).
 - **Four times slower after a restart.** With much RAM free, the engine locked the 20 GB word table in RAM and then had no room for the
   model's experts (8 to 14 tokens a second instead of 31 to 49 on the test laptop, and almost no RAM left). On a Windows PC that cannot hold
   both, the table now stays on the drive.
